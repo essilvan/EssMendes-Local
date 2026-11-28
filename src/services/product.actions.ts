@@ -57,9 +57,13 @@ export async function createProductAction(
       .select()
       .maybeSingle();
 
-    // Fallback resiliente se a coluna stock_quantity ainda não tiver sido criada no DB remoto
-    if (dbError && dbError.code === "42703") {
-      console.warn("[createProductAction] Coluna stock_quantity não encontrada. Tentando inserção sem a coluna...");
+    // Fallback resiliente se a coluna stock_quantity não existir no schema remoto (PGRST204 ou 42703)
+    if (
+      dbError &&
+      (dbError.code === "42703" ||
+        dbError.code === "PGRST204" ||
+        /stock_quantity/i.test(dbError.message || ""))
+    ) {
       delete payload.stock_quantity;
       const retry = await supabase
         .from("tenant_products")
@@ -72,7 +76,10 @@ export async function createProductAction(
 
     if (dbError) {
       console.error("[createProductAction] Erro no banco:", dbError);
-      return { success: false, error: "Falha ao cadastrar produto no banco de dados." };
+      return {
+        success: false,
+        error: `Erro ao cadastrar: ${dbError.message}`,
+      };
     }
 
     revalidatePath("/admin/produtos");
@@ -135,9 +142,13 @@ export async function updateProductAction(
       .select()
       .maybeSingle();
 
-    // Fallback resiliente se a coluna stock_quantity ainda não tiver sido criada no DB remoto
-    if (dbError && dbError.code === "42703") {
-      console.warn("[updateProductAction] Coluna stock_quantity não encontrada. Tentando atualização sem a coluna...");
+    // Fallback resiliente se a coluna stock_quantity não existir no schema remoto (PGRST204 ou 42703)
+    if (
+      dbError &&
+      (dbError.code === "42703" ||
+        dbError.code === "PGRST204" ||
+        /stock_quantity/i.test(dbError.message || ""))
+    ) {
       delete updatePayload.stock_quantity;
       const retry = await supabase
         .from("tenant_products")
@@ -152,7 +163,10 @@ export async function updateProductAction(
 
     if (dbError) {
       console.error("[updateProductAction] Erro no banco:", dbError);
-      return { success: false, error: "Falha ao atualizar produto." };
+      return {
+        success: false,
+        error: `Erro ao atualizar: ${dbError.message}`,
+      };
     }
 
     revalidatePath("/admin/produtos");

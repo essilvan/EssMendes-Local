@@ -1,15 +1,9 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
-import {
-  createProductAction,
-  updateProductAction,
-  deleteProductAction,
-  toggleProductAvailabilityAction,
-  seedDemoVehiclesAction,
-} from "@/services/product.actions";
+import React, { useState, useRef } from "react";
+import { createClient } from "@/lib/supabase/client";
 import type { TenantProduct } from "@/types";
-import { ImageUpload } from "@/components/ui/ImageUpload";
+import { parseVehicleProduct } from "@/utils/vehicle-specs";
 import { getTenantPublicUrl } from "@/utils/tenant-url";
 import {
   CarFront,
@@ -29,6 +23,9 @@ import {
   ExternalLink,
   X,
   Star,
+  Camera,
+  Upload,
+  Link2,
 } from "lucide-react";
 
 interface VehicleInventoryManagerProps {
@@ -46,67 +43,76 @@ const VEHICLE_CATEGORIES = [
 
 const TRANSMISSION_OPTIONS = ["Automático", "Manual", "CVT"];
 const FUEL_OPTIONS = ["Flex", "Gasolina", "Diesel", "Híbrido/Elétrico"];
+const MAX_PHOTOS = 10;
 
-function parseExistingVehicle(p: TenantProduct) {
-  const rawName = (p.name || "").trim();
-  const rawDesc = (p.description || "").trim();
+/**
+ * Comprime a foto no navegador via HTML5 Canvas (máx 1200px largura, qualidade 0.78 WebP/JPEG)
+ * antes do envio ao Supabase Storage para manter o plano gratuito leve e rápido.
+ */
+async function compressVehicleImageClient(file: File): Promise<{
+  blob: Blob;
+  ext: string;
+  contentType: string;
+}> {
+  const fallbackExt = file.name.split(".").pop()?.toLowerCase() || "jpg";
+  const fallbackType = file.type || "image/jpeg";
 
-  let brandModel = rawName;
-  let version = "";
-  if (rawName.includes("|")) {
-    const [left, ...rest] = rawName.split("|");
-    brandModel = left.trim();
-    version = rest.join("|").trim();
-  } else if (rawName.includes("•")) {
-    const [left, ...rest] = rawName.split("•");
-    brandModel = left.trim();
-    version = rest.join(" • ").trim();
-  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
 
-  const descParts = rawDesc
-    .split("•")
-    .map((s) => s.trim())
-    .filter(Boolean);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      try {
+        const maxWidth = 1200;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve({ blob: file, ext: fallbackExt, contentType: fallbackType });
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (webpBlob) => {
+            if (webpBlob && webpBlob.type === "image/webp") {
+              resolve({ blob: webpBlob, ext: "webp", contentType: "image/webp" });
+              return;
+            }
+            canvas.toBlob(
+              (jpegBlob) => {
+                if (jpegBlob) {
+                  resolve({ blob: jpegBlob, ext: "jpg", contentType: "image/jpeg" });
+                } else {
+                  resolve({ blob: file, ext: fallbackExt, contentType: fallbackType });
+                }
+              },
+              "image/jpeg",
+              0.78
+            );
+          },
+          "image/webp",
+          0.78
+        );
+      } catch {
+        resolve({ blob: file, ext: fallbackExt, contentType: fallbackType });
+      }
+    };
 
-  const yearMatch = rawDesc.match(/\b(20\d{2}\s*\/\s*20\d{2}|20\d{2})\b/);
-  const year = yearMatch ? yearMatch[1].replace(/\s+/g, "") : "2023/2024";
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve({ blob: file, ext: fallbackExt, contentType: fallbackType });
+    };
 
-  const kmMatch = rawDesc.match(/\b(\d{1,3}(?:\.\d{3})*)\s*km\b/i);
-  const km = kmMatch ? kmMatch[1] : "";
-
-  let transmission = "Automático";
-  if (/\bcvt\b/i.test(rawDesc)) transmission = "CVT";
-  else if (/\bmanual\b/i.test(rawDesc) && !/autom[aá]tic/i.test(rawDesc))
-    transmission = "Manual";
-
-  let fuel = "Flex";
-  if (/\bdiesel\b/i.test(rawDesc)) fuel = "Diesel";
-  else if (/\bh[ií]brid|el[eé]tric/i.test(rawDesc)) fuel = "Híbrido/Elétrico";
-  else if (/\bgasolina\b/i.test(rawDesc) && !/\bflex\b/i.test(rawDesc))
-    fuel = "Gasolina";
-
-  const notes = descParts
-    .filter(
-      (part) =>
-        !/^20\d{2}(\/20\d{2})?$/.test(part) &&
-        !/km$/i.test(part) &&
-        !/^(autom[aá]tico|manual|cvt)$/i.test(part) &&
-        !/^(flex|gasolina|diesel|h[ií]brido\/el[eé]trico|h[ií]brido|el[eé]trico)$/i.test(
-          part
-        )
-    )
-    .join(" • ");
-
-  return {
-    brandModel,
-    version,
-    category: p.category || "SUVs",
-    year,
-    km,
-    transmission,
-    fuel,
-    notes,
-  };
+    img.src = objectUrl;
+  });
 }
 
 export function VehicleInventoryManager({
@@ -119,7 +125,7 @@ export function VehicleInventoryManager({
     null
   );
 
-  // Campos específicos de veículo
+  // Campos específicos do veículo
   const [brandModel, setBrandModel] = useState("");
   const [version, setVersion] = useState("");
   const [category, setCategory] = useState("SUVs");
@@ -128,7 +134,8 @@ export function VehicleInventoryManager({
   const [transmission, setTransmission] = useState("Automático");
   const [fuel, setFuel] = useState("Flex");
   const [price, setPrice] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [manualPhotoUrl, setManualPhotoUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [isFeatured, setIsFeatured] = useState(false);
 
@@ -136,11 +143,13 @@ export function VehicleInventoryManager({
     type: "success" | "error";
     message: string;
   } | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
   const [isSeeding, setIsSeeding] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
+  const multiFileInputRef = useRef<HTMLInputElement | null>(null);
   const publicUrl = getTenantPublicUrl(slug);
 
   const openCreateForm = () => {
@@ -153,7 +162,8 @@ export function VehicleInventoryManager({
     setTransmission("Automático");
     setFuel("Flex");
     setPrice("");
-    setImageUrl("");
+    setGalleryImages([]);
+    setManualPhotoUrl("");
     setNotes("Laudo cautelar aprovado, revisado com garantia de motor e câmbio.");
     setIsFeatured(false);
     setIsFormOpen(true);
@@ -161,7 +171,7 @@ export function VehicleInventoryManager({
   };
 
   const openEditForm = (vehicle: TenantProduct) => {
-    const parsed = parseExistingVehicle(vehicle);
+    const parsed = parseVehicleProduct(vehicle);
     setEditingVehicle(vehicle);
     setBrandModel(parsed.brandModel);
     setVersion(parsed.version);
@@ -169,40 +179,180 @@ export function VehicleInventoryManager({
       VEHICLE_CATEGORIES.includes(parsed.category) ? parsed.category : "SUVs"
     );
     setYear(parsed.year);
-    setKm(parsed.km);
+    setKm(parsed.km.replace(/km/gi, "").trim());
     setTransmission(parsed.transmission);
     setFuel(parsed.fuel);
     setPrice(Number(vehicle.price) > 0 ? String(vehicle.price) : "");
-    setImageUrl(vehicle.image_url || "");
+    setGalleryImages(parsed.galleryImages);
+    setManualPhotoUrl("");
     setNotes(parsed.notes);
     setIsFeatured(Boolean(vehicle.is_featured));
     setIsFormOpen(true);
     setFeedback(null);
   };
 
+  const handleMultipleFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const remainingSlots = MAX_PHOTOS - galleryImages.length;
+    if (remainingSlots <= 0) {
+      setFeedback({
+        type: "error",
+        message: `Limite máximo de ${MAX_PHOTOS} fotos por veículo atingido.`,
+      });
+      e.target.value = "";
+      return;
+    }
+
+    const filesToUpload = files.slice(0, remainingSlots);
+    setIsUploadingPhotos(true);
+    setFeedback(null);
+
+    try {
+      const supabase = createClient();
+      const uploadedUrls: string[] = [];
+      const safeSlug = (slug || "loja").replace(/[^a-zA-Z0-9_-]/g, "_");
+
+      for (const file of filesToUpload) {
+        if (!file.type.startsWith("image/")) continue;
+        const { blob, ext, contentType } = await compressVehicleImageClient(file);
+        const rand = Math.random().toString(36).slice(2, 8);
+        const filePath = `vehicles/${safeSlug}-${Date.now()}-${rand}.${ext}`;
+
+        let publicUrlResult: string | null = null;
+
+        // Tenta bucket establishment-photos; fallback para menu-items caso necessário
+        const { error: upErr } = await supabase.storage
+          .from("establishment-photos")
+          .upload(filePath, blob, {
+            contentType,
+            cacheControl: "3600",
+            upsert: true,
+          });
+
+        if (!upErr) {
+          const { data } = supabase.storage
+            .from("establishment-photos")
+            .getPublicUrl(filePath);
+          publicUrlResult = data?.publicUrl || null;
+        } else {
+          const { error: fbErr } = await supabase.storage
+            .from("menu-items")
+            .upload(filePath, blob, {
+              contentType,
+              cacheControl: "3600",
+              upsert: true,
+            });
+          if (!fbErr) {
+            const { data } = supabase.storage
+              .from("menu-items")
+              .getPublicUrl(filePath);
+            publicUrlResult = data?.publicUrl || null;
+          } else {
+            throw new Error(upErr.message || fbErr.message);
+          }
+        }
+
+        if (publicUrlResult) {
+          uploadedUrls.push(publicUrlResult);
+        }
+      }
+
+      if (uploadedUrls.length > 0) {
+        setGalleryImages((prev) =>
+          Array.from(new Set([...prev, ...uploadedUrls])).slice(0, MAX_PHOTOS)
+        );
+        setFeedback({
+          type: "success",
+          message: `${uploadedUrls.length} foto(s) enviada(s) com compressão automática!`,
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        message: `Erro ao enviar foto(s): ${err?.message || "Falha no upload."}`,
+      });
+    } finally {
+      setIsUploadingPhotos(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleAddManualPhotoUrl = () => {
+    const clean = manualPhotoUrl.trim();
+    if (!clean) return;
+    if (!/^https?:\/\//i.test(clean)) {
+      setFeedback({
+        type: "error",
+        message: "Informe uma URL válida começando com http:// ou https://",
+      });
+      return;
+    }
+    if (galleryImages.length >= MAX_PHOTOS) {
+      setFeedback({
+        type: "error",
+        message: `Limite máximo de ${MAX_PHOTOS} fotos por veículo atingido.`,
+      });
+      return;
+    }
+    if (!galleryImages.includes(clean)) {
+      setGalleryImages((prev) => [...prev, clean]);
+    }
+    setManualPhotoUrl("");
+    setFeedback(null);
+  };
+
+  const handleSetPrimaryPhoto = (idx: number) => {
+    if (idx <= 0 || idx >= galleryImages.length) return;
+    setGalleryImages((prev) => {
+      const selected = prev[idx];
+      return [selected, ...prev.filter((_, i) => i !== idx)];
+    });
+  };
+
+  const handleRemovePhoto = (idx: number) => {
+    setGalleryImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleSeedDemoVehicles = async () => {
     setIsSeeding(true);
     setFeedback(null);
     try {
-      const res = await seedDemoVehiclesAction();
-      if (res.success && res.data) {
-        setVehicles((prev) => [...res.data!, ...prev]);
+      const response = await fetch("/api/admin/vehicles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "seed_demo" }),
+      });
+      const res = await response.json().catch(() => null);
+
+      if (response.ok && res?.success && Array.isArray(res.data)) {
+        setVehicles((prev) => [...res.data, ...prev]);
         setFeedback({
           type: "success",
-          message: `⚡ ${res.data.length} veículos de exemplo adicionados ao estoque! Já estão visíveis na sua vitrine automotiva.`,
+          message: `⚡ ${res.data.length} veículos de exemplo (com múltiplas fotos cada) adicionados ao estoque!`,
         });
       } else {
         setFeedback({
           type: "error",
-          message: res.error || "Não foi possível gerar os veículos de exemplo.",
+          message:
+            res?.error ||
+            `Falha ao gerar veículos de exemplo (HTTP ${response.status}).`,
         });
       }
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        message: err?.message || "Erro de rede ao gerar veículos de exemplo.",
+      });
     } finally {
       setIsSeeding(false);
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!brandModel.trim()) {
       setFeedback({
@@ -212,103 +362,112 @@ export function VehicleInventoryManager({
       return;
     }
 
-    const combinedName = version.trim()
-      ? `${brandModel.trim().toUpperCase()} | ${version.trim()}`
-      : brandModel.trim().toUpperCase();
+    setIsSaving(true);
+    setFeedback(null);
 
-    const cleanKm = km.trim().replace(/km/gi, "").trim();
-    const structuredDescription = [
-      year.trim() || "2023/2024",
-      cleanKm ? `${cleanKm} km` : "Baixa KM",
-      transmission,
-      fuel,
-      notes.trim() || null,
-    ]
-      .filter(Boolean)
-      .join(" • ");
+    try {
+      const payload = {
+        id: editingVehicle?.id,
+        brandModel: brandModel.trim(),
+        version: version.trim(),
+        category,
+        year: year.trim(),
+        km: km.trim(),
+        transmission,
+        fuel,
+        price: price.trim() || "0",
+        notes: notes.trim(),
+        galleryImages,
+        is_featured: isFeatured,
+        is_available: true,
+        display_order: editingVehicle?.display_order ?? 0,
+      };
 
-    const numericPrice = price.trim()
-      ? Number(price.replace(/\./g, "").replace(",", "."))
-      : 0;
-    const safePrice =
-      isNaN(numericPrice) || numericPrice < 0 ? 0 : numericPrice;
+      const response = await fetch("/api/admin/vehicles", {
+        method: editingVehicle ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const res = await response.json().catch(() => null);
 
-    const payload = {
-      name: combinedName,
-      description: structuredDescription,
-      category,
-      price: safePrice,
-      promotional_price: null,
-      image_url: imageUrl.trim() || "",
-      stock_quantity: 1,
-      is_available: true,
-      is_featured: isFeatured,
-      display_order: editingVehicle?.display_order ?? 0,
-    };
-
-    startTransition(async () => {
-      setFeedback(null);
-      if (editingVehicle) {
-        const res = await updateProductAction(editingVehicle.id, payload);
-        if (res.success && res.data) {
+      if (response.ok && res?.success && res.data) {
+        if (editingVehicle) {
           setVehicles((prev) =>
-            prev.map((v) => (v.id === editingVehicle.id ? res.data! : v))
+            prev.map((v) => (v.id === editingVehicle.id ? res.data : v))
           );
-          setIsFormOpen(false);
-          setEditingVehicle(null);
           setFeedback({
             type: "success",
             message: `Veículo "${brandModel.trim()}" atualizado no estoque!`,
           });
         } else {
-          setFeedback({
-            type: "error",
-            message: res.error || "Erro ao atualizar veículo.",
-          });
-        }
-      } else {
-        const res = await createProductAction(payload);
-        if (res.success && res.data) {
-          setVehicles((prev) => [res.data!, ...prev]);
-          setIsFormOpen(false);
+          setVehicles((prev) => [res.data, ...prev]);
           setFeedback({
             type: "success",
             message: `Veículo "${brandModel.trim()}" cadastrado e publicado na vitrine!`,
           });
-        } else {
-          setFeedback({
-            type: "error",
-            message: res.error || "Erro ao cadastrar veículo.",
-          });
         }
+        setIsFormOpen(false);
+        setEditingVehicle(null);
+      } else {
+        setFeedback({
+          type: "error",
+          message:
+            res?.error ||
+            `Erro ao salvar veículo no banco de dados (HTTP ${response.status}).`,
+        });
       }
-    });
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        message: err?.message || "Erro de rede ao salvar veículo.",
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleToggleAvailable = (vehicle: TenantProduct) => {
+  const handleToggleAvailable = async (vehicle: TenantProduct) => {
     setTogglingId(vehicle.id);
-    startTransition(async () => {
-      const res = await toggleProductAvailabilityAction(
-        vehicle.id,
-        vehicle.is_available
-      );
-      if (res.success) {
+    setFeedback(null);
+    try {
+      const response = await fetch("/api/admin/vehicles", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: vehicle.id,
+          action: "toggle_availability",
+          is_available: !vehicle.is_available,
+        }),
+      });
+      const res = await response.json().catch(() => null);
+      if (response.ok && res?.success) {
         setVehicles((prev) =>
           prev.map((v) =>
             v.id === vehicle.id ? { ...v, is_available: !v.is_available } : v
           )
         );
+      } else {
+        setFeedback({
+          type: "error",
+          message: res?.error || "Erro ao alterar disponibilidade.",
+        });
       }
+    } finally {
       setTogglingId(null);
-    });
+    }
   };
 
-  const handleDelete = (vehicle: TenantProduct) => {
+  const handleDelete = async (vehicle: TenantProduct) => {
     if (!confirm(`Deseja remover "${vehicle.name}" do estoque?`)) return;
     setDeletingId(vehicle.id);
-    startTransition(async () => {
-      const res = await deleteProductAction(vehicle.id);
-      if (res.success) {
+    setFeedback(null);
+    try {
+      const response = await fetch(
+        `/api/admin/vehicles?id=${encodeURIComponent(vehicle.id)}`,
+        { method: "DELETE" }
+      );
+      const res = await response.json().catch(() => null);
+      if (response.ok && res?.success) {
         setVehicles((prev) => prev.filter((v) => v.id !== vehicle.id));
         setFeedback({
           type: "success",
@@ -317,11 +476,12 @@ export function VehicleInventoryManager({
       } else {
         setFeedback({
           type: "error",
-          message: res.error || "Erro ao excluir veículo.",
+          message: res?.error || "Erro ao excluir veículo.",
         });
       }
+    } finally {
       setDeletingId(null);
-    });
+    }
   };
 
   const formatBRL = (val: number) =>
@@ -348,7 +508,7 @@ export function VehicleInventoryManager({
           <button
             type="button"
             onClick={() => void handleSeedDemoVehicles()}
-            disabled={isSeeding || isPending}
+            disabled={isSeeding || isSaving}
             className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-blue-800 transition cursor-pointer"
           >
             {isSeeding ? (
@@ -407,10 +567,12 @@ export function VehicleInventoryManager({
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                {editingVehicle ? "Editar Veículo do Estoque" : "Cadastrar Novo Veículo"}
+                {editingVehicle
+                  ? "Editar Veículo do Estoque"
+                  : "Cadastrar Novo Veículo"}
               </h2>
               <p className="text-xs text-slate-500">
-                Preencha as especificações abaixo. O veículo aparecerá automaticamente na grade de estoque com busca e filtros.
+                Preencha as especificações e adicione até {MAX_PHOTOS} fotos (frente, interior, painel, traseira).
               </p>
             </div>
             <button
@@ -435,7 +597,7 @@ export function VehicleInventoryManager({
                 required
                 value={brandModel}
                 onChange={(e) => setBrandModel(e.target.value)}
-                placeholder="Ex: Honda Civic, VW Nivus"
+                placeholder="Ex: Fiat Mobi, Honda Civic, VW Nivus"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
@@ -448,7 +610,7 @@ export function VehicleInventoryManager({
                 type="text"
                 value={version}
                 onChange={(e) => setVersion(e.target.value)}
-                placeholder="Ex: 2.0 EXL Flex Automático"
+                placeholder="Ex: 1.0 Like Flex ou 2.0 EXL CVT"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
               />
             </div>
@@ -556,45 +718,140 @@ export function VehicleInventoryManager({
             </div>
           </div>
 
-          {/* Foto do Veículo */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Foto Principal do Veículo (Upload)
-              </label>
-              <ImageUpload
-                value={imageUrl}
-                onChange={(url) => setImageUrl(url)}
+          {/* GALERIA DE MÚLTIPLAS FOTOS DO VEÍCULO (ATÉ 10 FOTOS) */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                  <Camera className="h-4 w-4 text-blue-700" />
+                  <span>
+                    Galeria de Fotos do Veículo ({galleryImages.length}/{MAX_PHOTOS})
+                  </span>
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Selecione várias fotos de uma vez (frente, traseira, interior, painel). A primeira foto será a capa do anúncio.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={isUploadingPhotos || galleryImages.length >= MAX_PHOTOS}
+                onClick={() => multiFileInputRef.current?.click()}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
+              >
+                {isUploadingPhotos ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Enviando fotos...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-4 w-4" />
+                    <span>Selecionar Múltiplas Fotos</span>
+                  </>
+                )}
+              </button>
+              <input
+                ref={multiFileInputRef}
+                type="file"
+                multiple
+                accept="image/*"
+                className="hidden"
+                onChange={handleMultipleFileUpload}
               />
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Ou cole a URL da Foto
-                </label>
+            {/* Adicionar foto por URL opcional */}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Link2 className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
                   type="url"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  value={manualPhotoUrl}
+                  onChange={(e) => setManualPhotoUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddManualPhotoUrl();
+                    }
+                  }}
+                  placeholder="Ou cole a URL de uma foto (https://...) e clique em Adicionar"
+                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Observações / Opcionais
-                </label>
-                <textarea
-                  rows={3}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ex: Laudo cautelar aprovado, único dono, bancos em couro, manual e chave reserva."
-                  className="w-full rounded-xl border border-slate-300 p-3 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
+              <button
+                type="button"
+                onClick={handleAddManualPhotoUrl}
+                disabled={!manualPhotoUrl.trim() || galleryImages.length >= MAX_PHOTOS}
+                className="rounded-xl border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 px-3.5 py-2 text-xs font-bold text-slate-800 cursor-pointer"
+              >
+                + Adicionar URL
+              </button>
             </div>
+
+            {/* Grade de Miniaturas com "Definir Principal" e Remover */}
+            {galleryImages.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                {galleryImages.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className={`group relative rounded-xl overflow-hidden border-2 bg-white shadow-2xs ${
+                      idx === 0 ? "border-blue-600 ring-2 ring-blue-600/20" : "border-slate-200"
+                    }`}
+                  >
+                    <div className="aspect-[16/10] w-full bg-slate-100">
+                      <img
+                        src={url}
+                        alt={`Foto ${idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+
+                    {idx === 0 ? (
+                      <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                        <Star className="h-2.5 w-2.5 fill-current" />
+                        Principal
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSetPrimaryPhoto(idx)}
+                        className="absolute bottom-1.5 left-1.5 rounded-md bg-slate-900/85 hover:bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white transition cursor-pointer"
+                      >
+                        Definir Capa
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePhoto(idx)}
+                      title="Remover foto"
+                      className="absolute top-1.5 right-1.5 rounded-full bg-black/70 hover:bg-red-600 p-1 text-white transition cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white/70 p-6 text-center text-xs text-slate-500">
+                Nenhuma foto adicionada ainda. Clique em <strong>Selecionar Múltiplas Fotos</strong> ou cole uma URL acima.
+              </div>
+            )}
+          </div>
+
+          {/* Observações / Opcionais */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Observações / Opcionais
+            </label>
+            <textarea
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Ex: Laudo cautelar aprovado, único dono, bancos em couro, manual e chave reserva."
+              className="w-full rounded-xl border border-slate-300 p-3 text-xs sm:text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+            />
           </div>
 
           <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
@@ -610,11 +867,15 @@ export function VehicleInventoryManager({
             </button>
             <button
               type="submit"
-              disabled={isPending}
+              disabled={isSaving || isUploadingPhotos}
               className="inline-flex items-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 px-5 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-sm cursor-pointer"
             >
-              {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              <span>{editingVehicle ? "Salvar Alterações" : "Publicar Veículo no Estoque"}</span>
+              {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>
+                {editingVehicle
+                  ? "Salvar Alterações"
+                  : "Publicar Veículo no Estoque"}
+              </span>
             </button>
           </div>
         </form>
@@ -660,8 +921,10 @@ export function VehicleInventoryManager({
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {vehicles.map((vehicle) => {
-            const parsed = parseExistingVehicle(vehicle);
+            const parsed = parseVehicleProduct(vehicle);
             const hasPrice = Number(vehicle.price) > 0;
+            const photoCount = parsed.galleryImages.length;
+
             return (
               <div
                 key={vehicle.id}
@@ -673,9 +936,9 @@ export function VehicleInventoryManager({
               >
                 <div>
                   <div className="relative aspect-[16/10] w-full bg-slate-100 overflow-hidden">
-                    {vehicle.image_url ? (
+                    {parsed.galleryImages[0] ? (
                       <img
-                        src={vehicle.image_url}
+                        src={parsed.galleryImages[0]}
                         alt={vehicle.name}
                         className="h-full w-full object-cover"
                       />
@@ -695,6 +958,12 @@ export function VehicleInventoryManager({
                         </span>
                       )}
                     </div>
+                    {photoCount > 1 && (
+                      <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-lg bg-black/75 px-2 py-0.5 text-[10px] font-bold text-white">
+                        <Camera className="h-3 w-3" />
+                        {photoCount} fotos
+                      </span>
+                    )}
                   </div>
 
                   <div className="p-4 space-y-2.5">
@@ -717,7 +986,7 @@ export function VehicleInventoryManager({
                       {parsed.km && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5">
                           <Gauge className="h-3 w-3 text-blue-600" />
-                          {parsed.km} km
+                          {parsed.km}
                         </span>
                       )}
                       <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5">
@@ -740,7 +1009,7 @@ export function VehicleInventoryManager({
                   <button
                     type="button"
                     disabled={togglingId === vehicle.id}
-                    onClick={() => handleToggleAvailable(vehicle)}
+                    onClick={() => void handleToggleAvailable(vehicle)}
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
                       vehicle.is_available
                         ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
@@ -772,7 +1041,7 @@ export function VehicleInventoryManager({
                     <button
                       type="button"
                       disabled={deletingId === vehicle.id}
-                      onClick={() => handleDelete(vehicle)}
+                      onClick={() => void handleDelete(vehicle)}
                       className="rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 p-1.5 text-red-600 cursor-pointer"
                       title="Excluir veículo"
                     >

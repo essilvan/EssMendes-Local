@@ -11,6 +11,10 @@ import type {
 import type { NicheThemeConfig } from "@/config/tenant-themes";
 import { sanitizePhoneNumber } from "@/utils/phone";
 import { extractNeighborhoodAndCity } from "@/utils/address";
+import {
+  parseVehicleProduct,
+  type ParsedVehicleData,
+} from "@/utils/vehicle-specs";
 import { GoogleReviewsCard } from "./GoogleReviewsCard";
 import { MapLocationCard } from "./MapLocationCard";
 import { PublicPostsSection } from "./PublicPostsSection";
@@ -33,6 +37,10 @@ import {
   ArrowRight,
   SlidersHorizontal,
   X,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
 } from "lucide-react";
 
 interface AutomotiveDealershipStorefrontProps {
@@ -164,11 +172,21 @@ export function AutomotiveDealershipStorefront({
   // Modal Rápido de Simulação por Veículo
   const [simulatingVehicle, setSimulatingVehicle] = useState<{
     product: TenantProduct;
-    specs: ParsedVehicleSpecs;
+    specs: ParsedVehicleData;
   } | null>(null);
   const [modalEntryValue, setModalEntryValue] = useState("");
   const [modalInstallments, setModalInstallments] = useState("48x");
   const [modalHasTradeIn, setModalHasTradeIn] = useState(false);
+
+  // Carrossel por card + Modal Completo de Detalhes/Fotos do Veículo
+  const [cardPhotoIndex, setCardPhotoIndex] = useState<Record<string, number>>(
+    {}
+  );
+  const [detailVehicle, setDetailVehicle] = useState<{
+    product: TenantProduct;
+    specs: ParsedVehicleData;
+    photoIdx: number;
+  } | null>(null);
 
   // Formulário Card 1 — Simule seu Financiamento
   const [finVehicle, setFinVehicle] = useState("");
@@ -241,7 +259,7 @@ export function AutomotiveDealershipStorefront({
 
     return sourceList.map((product) => ({
       product,
-      specs: parseVehicleCardData(product),
+      specs: parseVehicleProduct(product),
     }));
   }, [products, services, heroImage]);
 
@@ -615,6 +633,13 @@ export function AutomotiveDealershipStorefront({
                   product.price !== null &&
                   product.price !== undefined &&
                   Number(product.price) > 0;
+                const photos = specs.galleryImages;
+                const activeIdx = Math.min(
+                  cardPhotoIndex[product.id] || 0,
+                  Math.max(0, photos.length - 1)
+                );
+                const activePhoto = photos[activeIdx] || null;
+                const hasMultiplePhotos = photos.length > 1;
 
                 return (
                   <article
@@ -622,11 +647,20 @@ export function AutomotiveDealershipStorefront({
                     className="group rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between"
                   >
                     <div>
-                      {/* Imagem 16:10 em destaque no topo do card */}
-                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
-                        {product.image_url ? (
+                      {/* Imagem 16:10 com Carrossel Interativo */}
+                      <div
+                        onClick={() =>
+                          setDetailVehicle({
+                            product,
+                            specs,
+                            photoIdx: activeIdx,
+                          })
+                        }
+                        className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100 cursor-pointer"
+                      >
+                        {activePhoto ? (
                           <img
-                            src={product.image_url}
+                            src={activePhoto}
                             alt={`${specs.brandModel} ${specs.version}`}
                             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                             loading="lazy"
@@ -638,7 +672,7 @@ export function AutomotiveDealershipStorefront({
                           </div>
                         )}
 
-                        {/* Badges discretos no canto */}
+                        {/* Badges discretos no canto esquerdo */}
                         <div className="absolute top-3 left-3 flex items-center gap-1.5">
                           <span className="inline-flex items-center gap-1 rounded-lg bg-slate-950/80 backdrop-blur-md px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white">
                             <ShieldCheck className="h-3 w-3 text-emerald-400" />
@@ -648,18 +682,93 @@ export function AutomotiveDealershipStorefront({
                             Garantia
                           </span>
                         </div>
+
+                        {/* Selo 📷 X fotos no canto direito */}
+                        {hasMultiplePhotos && (
+                          <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-lg bg-black/75 backdrop-blur-md px-2 py-1 text-[10px] font-extrabold text-white">
+                            <Camera className="h-3 w-3 text-amber-300" />
+                            <span>{photos.length} fotos</span>
+                          </span>
+                        )}
+
+                        {/* Setas ‹ / › e bolinhas indicadoras do carrossel */}
+                        {hasMultiplePhotos && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCardPhotoIndex((prev) => ({
+                                  ...prev,
+                                  [product.id]:
+                                    (activeIdx - 1 + photos.length) %
+                                    photos.length,
+                                }));
+                              }}
+                              aria-label="Foto anterior"
+                              className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/55 hover:bg-black/80 p-1.5 text-white shadow-md transition cursor-pointer"
+                            >
+                              <ChevronLeft className="h-4 w-4" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCardPhotoIndex((prev) => ({
+                                  ...prev,
+                                  [product.id]:
+                                    (activeIdx + 1) % photos.length,
+                                }));
+                              }}
+                              aria-label="Próxima foto"
+                              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/55 hover:bg-black/80 p-1.5 text-white shadow-md transition cursor-pointer"
+                            >
+                              <ChevronRight className="h-4 w-4" />
+                            </button>
+
+                            <div className="absolute bottom-2.5 inset-x-0 flex items-center justify-center gap-1.5 pointer-events-none">
+                              {photos.slice(0, 6).map((_, dotIdx) => (
+                                <span
+                                  key={dotIdx}
+                                  className={`h-1.5 rounded-full transition-all ${
+                                    dotIdx === activeIdx
+                                      ? "w-4 bg-white"
+                                      : "w-1.5 bg-white/55"
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       {/* Corpo do Card */}
                       <div className="p-5 space-y-4">
                         {/* Título em 2 linhas: Marca/Modelo + Versão */}
-                        <div>
-                          <h3 className="text-lg font-black tracking-tight text-slate-900 leading-tight">
-                            {specs.brandModel}
-                          </h3>
-                          <p className="mt-0.5 text-xs font-semibold text-slate-500 line-clamp-1">
-                            {specs.version}
-                          </p>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="text-lg font-black tracking-tight text-slate-900 leading-tight">
+                              {specs.brandModel}
+                            </h3>
+                            <p className="mt-0.5 text-xs font-semibold text-slate-500 line-clamp-1">
+                              {specs.version}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDetailVehicle({
+                                product,
+                                specs,
+                                photoIdx: activeIdx,
+                              })
+                            }
+                            className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700 cursor-pointer"
+                          >
+                            <Eye className="h-3 w-3 text-blue-600" />
+                            <span>Ver Detalhes</span>
+                          </button>
                         </div>
 
                         {/* Grade de 4 Especificações com ícones limpos */}
@@ -1042,6 +1151,223 @@ export function AutomotiveDealershipStorefront({
           <span>Simular WhatsApp</span>
         </a>
       </div>
+
+      {/* Modal Completo de Detalhes & Galeria Interativa do Veículo */}
+      {detailVehicle && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setDetailVehicle(null)}
+        >
+          <div
+            className="w-full max-w-3xl max-h-[94dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header Modal */}
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 shrink-0">
+              <div>
+                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-blue-700">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  Laudo Cautelar Aprovado • {detailVehicle.specs.category}
+                </span>
+                <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-tight">
+                  {detailVehicle.specs.brandModel}
+                </h3>
+                <p className="text-xs font-semibold text-slate-500">
+                  {detailVehicle.specs.version}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailVehicle(null)}
+                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                aria-label="Fechar detalhes"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Corpo Scrollável */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* Galeria em Tamanho Grande */}
+              <div className="space-y-2.5">
+                <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-slate-900">
+                  {detailVehicle.specs.galleryImages[detailVehicle.photoIdx] ? (
+                    <img
+                      src={
+                        detailVehicle.specs.galleryImages[detailVehicle.photoIdx]
+                      }
+                      alt={detailVehicle.specs.brandModel}
+                      className="h-full w-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div className="h-full w-full flex items-center justify-center text-slate-500">
+                      <CarFront className="h-14 w-14" />
+                    </div>
+                  )}
+
+                  {detailVehicle.specs.galleryImages.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDetailVehicle((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  photoIdx:
+                                    (prev.photoIdx -
+                                      1 +
+                                      prev.specs.galleryImages.length) %
+                                    prev.specs.galleryImages.length,
+                                }
+                              : null
+                          )
+                        }
+                        className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/65 hover:bg-black/85 p-2 text-white shadow-lg cursor-pointer"
+                      >
+                        <ChevronLeft className="h-5 w-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDetailVehicle((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  photoIdx:
+                                    (prev.photoIdx + 1) %
+                                    prev.specs.galleryImages.length,
+                                }
+                              : null
+                          )
+                        }
+                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/65 hover:bg-black/85 p-2 text-white shadow-lg cursor-pointer"
+                      >
+                        <ChevronRight className="h-5 w-5" />
+                      </button>
+                      <span className="absolute bottom-3 right-3 rounded-lg bg-black/75 px-2.5 py-1 text-xs font-bold text-white">
+                        {detailVehicle.photoIdx + 1} /{" "}
+                        {detailVehicle.specs.galleryImages.length}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {/* Faixa de Miniaturas */}
+                {detailVehicle.specs.galleryImages.length > 1 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {detailVehicle.specs.galleryImages.map((imgUrl, idx) => (
+                      <button
+                        key={`det-thumb-${idx}`}
+                        type="button"
+                        onClick={() =>
+                          setDetailVehicle((prev) =>
+                            prev ? { ...prev, photoIdx: idx } : null
+                          )
+                        }
+                        className={`h-14 w-22 shrink-0 rounded-xl overflow-hidden border-2 transition cursor-pointer ${
+                          idx === detailVehicle.photoIdx
+                            ? "border-blue-600"
+                            : "border-transparent opacity-65 hover:opacity-100"
+                        }`}
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Foto ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Especificações Técnicas */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                    Ano
+                  </span>
+                  <p className="text-sm font-black text-slate-900">
+                    {detailVehicle.specs.year}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                    Quilometragem
+                  </span>
+                  <p className="text-sm font-black text-slate-900">
+                    {detailVehicle.specs.km}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                    Câmbio
+                  </span>
+                  <p className="text-sm font-black text-slate-900">
+                    {detailVehicle.specs.transmission}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                    Combustível
+                  </span>
+                  <p className="text-sm font-black text-slate-900">
+                    {detailVehicle.specs.fuel}
+                  </p>
+                </div>
+              </div>
+
+              {/* Opcionais / Observações */}
+              {detailVehicle.specs.notes && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-1">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Opcionais & Observações
+                  </span>
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                    {detailVehicle.specs.notes}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Footer Fixo do Modal */}
+            <div className="border-t border-slate-200 bg-slate-50 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+              <div>
+                <span className="block text-[10px] font-bold uppercase text-slate-400">
+                  Valor
+                </span>
+                <span className="text-xl font-black text-slate-900">
+                  {!isDemo && Number(detailVehicle.product.price) > 0
+                    ? formatBRL(Number(detailVehicle.product.price))
+                    : "Sob Consulta"}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen = {
+                    product: detailVehicle.product,
+                    specs: detailVehicle.specs,
+                  };
+                  setDetailVehicle(null);
+                  setModalEntryValue("");
+                  setModalInstallments("48x");
+                  setModalHasTradeIn(false);
+                  setSimulatingVehicle(chosen);
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-3.5 text-xs sm:text-sm font-extrabold text-white shadow-lg transition cursor-pointer"
+              >
+                <MessageCircle className="h-4 w-4 fill-white text-emerald-600 shrink-0" />
+                <span>Simular Financiamento / Tenho Interesse no WhatsApp</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Rápido de Simulação por Veículo */}
       {simulatingVehicle && (
