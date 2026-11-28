@@ -1,8 +1,10 @@
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { ProductsManager } from "@/components/admin/ProductsManager";
+import { VehicleInventoryManager } from "@/components/admin/VehicleInventoryManager";
+import { resolvePublicSubniche } from "@/utils/prospecting-niche";
 import { redirect } from "next/navigation";
-import { ShoppingBag, AlertCircle } from "lucide-react";
+import { ShoppingBag, CarFront, AlertCircle } from "lucide-react";
 import type { TenantProduct } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +20,7 @@ export default async function AdminProdutosPage() {
       <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
         <div className="flex items-center gap-2 font-bold text-red-900">
           <AlertCircle className="h-5 w-5 text-red-600" />
-          <span>Erro ao carregar produtos</span>
+          <span>Erro ao carregar catálogo</span>
         </div>
         <p className="mt-1 text-xs text-red-700">
           {tenantError || "Estabelecimento não localizado."}
@@ -31,16 +33,16 @@ export default async function AdminProdutosPage() {
     redirect("/admin/dashboard?error=recurso_indisponivel");
   }
 
-  const supabase = await createClient();
+  const supabase = createAdminClient();
 
-  // Busca dados de perfil (para obter telefone de WhatsApp)
+  // Busca dados de perfil (para obter telefone de WhatsApp e categoria)
   const { data: profile } = await supabase
     .from("tenant_profiles")
-    .select("phone_whatsapp, phone")
+    .select("phone_whatsapp, phone, business_category")
     .eq("tenant_id", tenantContext.tenantId)
     .maybeSingle();
 
-  // Busca produtos do tenant com tratamento resiliente
+  // Busca produtos/veículos do tenant com tratamento resiliente
   let products: TenantProduct[] = [];
   try {
     const { data: rawProducts, error } = await supabase
@@ -59,6 +61,29 @@ export default async function AdminProdutosPage() {
 
   const slug = tenantContext.tenant?.slug || "meu-negocio";
   const phoneWhatsapp = profile?.phone_whatsapp || profile?.phone;
+  const subniche = resolvePublicSubniche(tenantContext.tenant, profile);
+  const isCarDealership = subniche === "car_dealership";
+
+  if (isCarDealership) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800 ring-1 ring-slate-300">
+            <CarFront className="h-3.5 w-3.5 text-blue-700" />
+            <span>Revenda & Multimarcas</span>
+          </div>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            🚘 Estoque de Veículos
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Cadastre seus veículos com fotos, ano, quilometragem, câmbio e combustível. Todos os carros cadastrados aparecem automaticamente na sua vitrine automotiva com busca e simulador no WhatsApp.
+          </p>
+        </div>
+
+        <VehicleInventoryManager initialVehicles={products} slug={slug} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

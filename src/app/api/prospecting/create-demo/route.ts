@@ -355,7 +355,7 @@ export async function POST(request: Request) {
         console.error("[create-demo] Erro ao inserir services:", svcErr.message);
       }
 
-      const { error: prodErr } = await supabase.from("tenant_products").insert(
+      let { error: prodErr } = await supabase.from("tenant_products").insert(
         nicheConfig.items.map((item, idx) => ({
           tenant_id: tenantId,
           name: item.name,
@@ -368,6 +368,26 @@ export async function POST(request: Request) {
           display_order: idx + 1,
         }))
       );
+
+      if (
+        prodErr &&
+        (prodErr.code === "PGRST204" ||
+          prodErr.code === "42703" ||
+          /column/i.test(prodErr.message))
+      ) {
+        const retry = await supabase.from("tenant_products").insert(
+          nicheConfig.items.map((item) => ({
+            tenant_id: tenantId,
+            name: item.name,
+            description: item.description,
+            category: item.category,
+            price: 0,
+            image_url: item.image_url,
+            is_available: true,
+          }))
+        );
+        prodErr = retry.error;
+      }
 
       if (prodErr) {
         console.error(

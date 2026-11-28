@@ -51,15 +51,35 @@ export interface AdminNavSection {
 }
 
 /**
+ * Verifica se o nicho do tenant corresponde a Revenda de Veículos / Multimarcas ('car_dealership')
+ */
+export function isCarDealershipTenantNiche(niche?: string | null): boolean {
+  const normalized = String(niche || "")
+    .trim()
+    .toLowerCase();
+  return (
+    normalized === "car_dealership" ||
+    normalized === "revenda" ||
+    normalized === "multimarcas" ||
+    normalized === "seminovos" ||
+    normalized === "veiculos"
+  );
+}
+
+/**
  * Verifica se o nicho do tenant corresponde ao segmento automotivo ('automotive', 'auto', 'automotivo', 'mecanica')
  */
 export function isAutomotiveTenantNiche(niche?: string | null): boolean {
   const normalized = String(niche || "")
     .trim()
     .toLowerCase();
+  if (isCarDealershipTenantNiche(normalized) || normalized === "towing") {
+    return false;
+  }
   return (
     normalized === "automotive" ||
     normalized === "auto" ||
+    normalized === "mechanic" ||
     normalized.includes("auto") ||
     normalized.includes("mecanic") ||
     normalized.includes("mecânic") ||
@@ -306,6 +326,7 @@ export function getFilteredNavItems(
   companySlug?: string
 ): AdminNavItem[] {
   const effectiveSuperAdmin = isSuperAdmin || userRole === "super_admin";
+  const isCarDealership = isCarDealershipTenantNiche(tenantNiche);
   const isAutomotive = isAutomotiveTenantNiche(tenantNiche);
   const isRestaurant = tenantNiche === "restaurant" || isRestaurantTenantNiche(tenantNiche);
 
@@ -328,7 +349,16 @@ export function getFilteredNavItems(
     if (item.block === "restaurant" && !isRestaurant) {
       return false;
     }
-    if (item.block === "appointment" && (isAutomotive || isRestaurant)) {
+    if (
+      item.block === "appointment" &&
+      (isAutomotive || isRestaurant || isCarDealership)
+    ) {
+      return false;
+    }
+    if (
+      isCarDealership &&
+      (item.key === "services" || item.key === "before_after")
+    ) {
       return false;
     }
 
@@ -354,10 +384,14 @@ export function getFilteredNavItems(
     return permissions[permKey] !== false;
   });
 
-  // Insere "Meu Site" logo após "Dashboard" no Bloco Comum se companySlug for fornecido
+  // Insere "Meu Site" logo após "Dashboard" no Bloco Comum e adapta rótulos de car_dealership
   const withPublicSite: AdminNavItem[] = [];
   for (const mod of filteredModules) {
-    withPublicSite.push(mod);
+    const adaptedMod =
+      isCarDealership && mod.key === "products"
+        ? { ...mod, name: "Estoque de Veículos", icon: CarFront }
+        : mod;
+    withPublicSite.push(adaptedMod);
     if (mod.key === "dashboard" && publicSiteItem) {
       withPublicSite.push(publicSiteItem);
     }

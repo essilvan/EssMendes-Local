@@ -346,6 +346,7 @@ export function PublicTenantHub({
           tenant={tenant}
           profile={profile}
           products={products}
+          services={services}
           reviews={visibleReviews}
           posts={posts}
           heroImage={effectiveHero}

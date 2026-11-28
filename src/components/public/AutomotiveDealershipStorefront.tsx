@@ -4,6 +4,7 @@ import React, { useState, useMemo } from "react";
 import type {
   TenantProfile,
   TenantProduct,
+  Service,
   TenantReview,
   TenantPost,
 } from "@/types";
@@ -38,6 +39,7 @@ interface AutomotiveDealershipStorefrontProps {
   tenant: any;
   profile: TenantProfile | null;
   products: TenantProduct[];
+  services?: Service[];
   reviews: TenantReview[];
   posts?: TenantPost[];
   heroImage: string;
@@ -55,7 +57,7 @@ interface ParsedVehicleSpecs {
   km: string;
   transmission: "Automático" | "Manual";
   fuel: string;
-  categoryNorm: "SUVs" | "Sedans" | "Hatches" | "Picapes" | "Outros";
+  categoryNorm: "SUVs" | "Sedans" | "Hatches" | "Picapes" | "Utilitários" | "Outros";
 }
 
 function parseVehicleCardData(product: TenantProduct): ParsedVehicleSpecs {
@@ -108,7 +110,9 @@ function parseVehicleCardData(product: TenantProduct): ParsedVehicleSpecs {
 
   // Categoria normalizada para filtro
   let categoryNorm: ParsedVehicleSpecs["categoryNorm"] = "Outros";
-  if (/\bsuv|nivus|compass|t-cross|creta|tracker|hr-v|kicks|renegade\b/i.test(combined)) {
+  if (/\butilit[aá]ri|furg[aã]o|fiorino|doblo|kangoo|van\b/i.test(combined)) {
+    categoryNorm = "Utilitários";
+  } else if (/\bsuv|nivus|compass|t-cross|creta|tracker|hr-v|kicks|renegade\b/i.test(combined)) {
     categoryNorm = "SUVs";
   } else if (/\bsedan|corolla|civic|virtus|cronos|sentra|jetta|onix plus\b/i.test(combined)) {
     categoryNorm = "Sedans";
@@ -141,6 +145,7 @@ export function AutomotiveDealershipStorefront({
   tenant,
   profile,
   products,
+  services = [],
   reviews,
   posts = [],
   heroImage,
@@ -209,13 +214,36 @@ export function AutomotiveDealershipStorefront({
   };
 
   const activeVehicles = useMemo(() => {
-    return (products || [])
-      .filter((p) => p.is_available !== false)
-      .map((product) => ({
-        product,
-        specs: parseVehicleCardData(product),
-      }));
-  }, [products]);
+    const validProducts = (products || []).filter((p) => p.is_available !== false);
+
+    // Fallback seguro: se tenant_products ainda estiver vazio mas houver registros em services, exibe-os
+    const sourceList: TenantProduct[] =
+      validProducts.length > 0
+        ? validProducts
+        : (services || [])
+            .filter((s) => s.is_active !== false)
+            .map((s, idx) => ({
+              id: s.id,
+              tenant_id: s.tenant_id,
+              name: s.name,
+              description: s.description || null,
+              category: "Seminovos",
+              price: Number(s.price || 0),
+              promotional_price: null,
+              image_url: heroImage || null,
+              stock_quantity: 1,
+              is_available: true,
+              is_featured: idx === 0,
+              display_order: idx + 1,
+              created_at: s.created_at || new Date().toISOString(),
+              updated_at: s.updated_at || s.created_at || new Date().toISOString(),
+            }));
+
+    return sourceList.map((product) => ({
+      product,
+      specs: parseVehicleCardData(product),
+    }));
+  }, [products, services, heroImage]);
 
   const filteredVehicles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -482,6 +510,7 @@ export function AutomotiveDealershipStorefront({
                   <option value="Sedans">Sedans</option>
                   <option value="Hatches">Hatches</option>
                   <option value="Picapes">Picapes</option>
+                  <option value="Utilitários">Utilitários</option>
                 </select>
               </div>
 

@@ -1,9 +1,10 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { revalidatePath } from "next/cache";
 import { ProductSchema, type ProductInput } from "@/lib/validations/product.schema";
+import { getNicheDemoConfig } from "@/utils/prospecting-niche";
 import type { TenantProduct } from "@/types";
 
 export interface ActionResult<T = unknown> {
@@ -34,7 +35,7 @@ export async function createProductAction(
       };
     }
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const payload: Record<string, any> = {
       tenant_id: tenantCtx.tenantId,
       name: validation.data.name,
@@ -111,7 +112,7 @@ export async function updateProductAction(
       };
     }
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const updatePayload: Record<string, any> = {
       name: validation.data.name,
       description: validation.data.description || null,
@@ -182,7 +183,7 @@ export async function toggleProductAvailabilityAction(
       return { success: false, error: authError || "Não autenticado" };
     }
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const { error: dbError } = await supabase
       .from("tenant_products")
       .update({
@@ -218,7 +219,7 @@ export async function deleteProductAction(productId: string): Promise<ActionResu
       return { success: false, error: authError || "Não autenticado" };
     }
 
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const { error: dbError } = await supabase
       .from("tenant_products")
       .delete()
@@ -261,7 +262,7 @@ export async function updateProductStockAction(
     }
 
     const cleanStock = stockQuantity !== null ? Math.floor(stockQuantity) : null;
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     const { data, error: dbError } = await supabase
       .from("tenant_products")
@@ -296,6 +297,95 @@ export async function updateProductStockAction(
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro inesperado ao atualizar estoque.";
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * Popula 6 veículos demonstrativos realistas (com price = 0 / Sob Consulta) no estoque do tenant
+ */
+export async function seedDemoVehiclesAction(): Promise<
+  ActionResult<TenantProduct[]>
+> {
+  try {
+    const { data: tenantCtx, error: authError } = await getAuthenticatedTenant();
+    if (authError || !tenantCtx) {
+      return { success: false, error: authError || "Não autenticado" };
+    }
+
+    const supabase = createAdminClient();
+    const tenantName = tenantCtx.tenant?.name || "Revenda Multimarcas";
+    const demoConfig = getNicheDemoConfig(
+      "car_dealership",
+      tenantName,
+      null,
+      "Brasília - DF"
+    );
+
+    const rows = demoConfig.items.map((item, idx) => ({
+      tenant_id: tenantCtx.tenantId,
+      name: item.name,
+      description: item.description,
+      category: item.category,
+      price: 0,
+      image_url: item.image_url,
+      is_available: true,
+      is_featured: idx === 0,
+      display_order: idx + 1,
+    }));
+
+    let { data, error: dbError } = await supabase
+      .from("tenant_products")
+      .insert(rows)
+      .select("*");
+
+    if (
+      dbError &&
+      (dbError.code === "PGRST204" ||
+        dbError.code === "42703" ||
+        /column/i.test(dbError.message))
+    ) {
+      const minimalRows = demoConfig.items.map((item) => ({
+        tenant_id: tenantCtx.tenantId,
+        name: item.name,
+        description: item.description,
+        category: item.category,
+        price: 0,
+        image_url: item.image_url,
+        is_available: true,
+      }));
+      const retry = await supabase
+        .from("tenant_products")
+        .insert(minimalRows)
+        .select("*");
+      data = retry.data;
+      dbError = retry.error;
+    }
+
+    if (dbError) {
+      console.error("[seedDemoVehiclesAction] Erro ao inserir veículos:", dbError);
+      return {
+        success: false,
+        error: `Falha ao gerar veículos de exemplo: ${dbError.message}`,
+      };
+    }
+
+    revalidatePath("/admin/produtos");
+    revalidatePath("/admin/dashboard");
+    if (tenantCtx.tenant?.slug) {
+      revalidatePath(`/${tenantCtx.tenant.slug}`, "layout");
+    }
+    revalidatePath("/[slug]", "page");
+
+    return {
+      success: true,
+      data: (data || []) as TenantProduct[],
+    };
+  } catch (err) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : "Erro inesperado ao gerar veículos de exemplo.";
     return { success: false, error: msg };
   }
 }
