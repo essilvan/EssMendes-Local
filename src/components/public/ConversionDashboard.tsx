@@ -4,7 +4,7 @@ import React from "react";
 import type { Service, PortfolioItem, TenantProfile, TenantPost } from "@/types";
 import { BeforeAfterShowcase } from "./BeforeAfterShowcase";
 import { BookingWidgetCard } from "./BookingWidgetCard";
-import { generateWhatsAppUrl } from "@/utils/phone";
+import { sanitizePhoneNumber } from "@/utils/phone";
 import {
   Sparkles,
   Clock,
@@ -158,26 +158,35 @@ export function ConversionDashboard({
                 service.price !== null &&
                 service.price !== undefined &&
                 Number(service.price) > 0;
-              const phone = profile?.phone_whatsapp || profile?.phone;
-              const whatsappOrderText = `Olá, vi a vitrine de vocês e gostaria de pedir um orçamento para o serviço: *${service?.name ?? ""}*.`;
+              const phone =
+                profile?.phone_whatsapp ||
+                profile?.phone ||
+                (tenant as any)?.whatsapp ||
+                (tenant as any)?.phone ||
+                "";
+              const cleanWaPhone = phone ? sanitizePhoneNumber(phone) : "";
+              const priceSuffix = hasPrice
+                ? ` (${formatCurrency(Number(service.price))})`
+                : "";
+              const whatsappOrderText = `Olá! Vi o site de vocês e gostaria de atendimento/orçamento para o serviço: *${service?.name ?? ""}*${priceSuffix}`;
+              const serviceWhatsappUrl = cleanWaPhone
+                ? `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(
+                    whatsappOrderText
+                  )}`
+                : `https://wa.me/?text=${encodeURIComponent(whatsappOrderText)}`;
 
               // Só exibir o badge de tempo se houver valor preenchido E (for nicho de agendamento OU o lojista definiu explicitamente com show_duration)
-              const shouldShowDuration = service.duration_minutes && (isTimeBasedNiche || service.show_duration);
+              const shouldShowDuration =
+                service.duration_minutes &&
+                (isTimeBasedNiche || service.show_duration);
 
               return (
-                <div
+                <a
                   key={service.id}
-                  onClick={() =>
-                    setSelectedItem({
-                      title: service?.name ?? "",
-                      description: service.description,
-                      price: service.price,
-                      duration_minutes: service.duration_minutes,
-                      show_duration: service.show_duration,
-                      isService: true,
-                    })
-                  }
-                  className="group relative rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white dark:bg-zinc-900/90 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:border-zinc-300 dark:hover:border-white/20 flex flex-col justify-between gap-4 cursor-pointer"
+                  href={serviceWhatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group relative rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white dark:bg-zinc-900/90 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:border-emerald-300 dark:hover:border-emerald-500/40 flex flex-col justify-between gap-4 cursor-pointer"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
@@ -186,7 +195,9 @@ export function ConversionDashboard({
                       </h3>
                       {/* Preço em destaque com fundo neutro suave e texto nítido */}
                       <span className="font-extrabold text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 shrink-0 px-3 py-1 rounded-lg bg-zinc-100/90 dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60 shadow-2xs font-mono">
-                        {hasPrice ? formatCurrency(Number(service.price)) : "Sob Consulta"}
+                        {hasPrice
+                          ? formatCurrency(Number(service.price))
+                          : "Sob Consulta"}
                       </span>
                     </div>
 
@@ -195,55 +206,28 @@ export function ConversionDashboard({
                         {service.description}
                       </p>
                     )}
-
-                    <div className="pt-1 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline">
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>Ver detalhes do serviço</span>
-                    </div>
                   </div>
 
-                  {/* Divisória com gradiente sutil */}
+                  {/* Rodapé do Card com indicação visual discreta "Pedir no WhatsApp" */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-3.5 border-t border-zinc-100 dark:border-zinc-800">
-                    {/* Duração estimada com ícone */}
-                    <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                      <ClockIcon className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
-                      <span>{service.duration_minutes ? `${service.duration_minutes} min` : "Sob agendamento"}</span>
-                    </div>
+                    {shouldShowDuration ? (
+                      <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
+                        <ClockIcon className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
+                        <span>{service.duration_minutes} min</span>
+                      </div>
+                    ) : (
+                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        Atendimento direto
+                      </span>
+                    )}
 
-                    <div className="flex items-center gap-2">
-                      {/* Botão de Orçamento no WhatsApp com raios concêntricos */}
-                      {phone && (
-                        <a
-                          href={generateWhatsAppUrl(phone, whatsappOrderText)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 transition-all duration-200 active:scale-[0.98] shadow-2xs"
-                          title="Tirar dúvidas ou pedir orçamento no WhatsApp"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span>Pedir Orçamento</span>
-                        </a>
-                      )}
-
-                      {/* Botão explícito de Agendar com hover, elevação e efeito tátil */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenBookingModal(service.id);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-extrabold text-white shadow-sm hover:shadow-md transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                        style={{
-                          backgroundColor: brandColor || "var(--brand-primary, #0d9488)",
-                        }}
-                      >
-                        <Calendar className="h-3.5 w-3.5" />
-                        <span>Agendar</span>
-                      </button>
-                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600 px-3.5 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 transition-all duration-200 shadow-2xs">
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span>Pedir no WhatsApp</span>
+                      <ArrowRight className="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                    </span>
                   </div>
-                </div>
+                </a>
               );
             })}
           </div>

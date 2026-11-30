@@ -5,7 +5,8 @@ import type { Service } from "@/types";
 import type { NicheThemeConfig } from "@/config/tenant-themes";
 import { NICHE_THEMES } from "@/config/tenant-themes";
 import { getServiceIcon, formatCurrency } from "@/utils/showcase";
-import { Award, Clock, ShieldCheck, MessageSquare, Sparkles } from "lucide-react";
+import { sanitizePhoneNumber } from "@/utils/phone";
+import { Award, Clock, ShieldCheck, Sparkles, MessageCircle } from "lucide-react";
 
 interface TrustMetricsBarProps {
   rating?: number | null;
@@ -14,6 +15,7 @@ interface TrustMetricsBarProps {
   theme?: NicheThemeConfig;
   services?: Service[];
   tenant?: any;
+  phoneWhatsapp?: string | null;
   onSelectService?: (serviceId?: string) => void;
 }
 
@@ -22,9 +24,16 @@ export function TrustMetricsBar({
   theme,
   services = [],
   tenant,
-  onSelectService,
+  phoneWhatsapp,
 }: TrustMetricsBarProps) {
   const currentTheme = theme || NICHE_THEMES.retail_default;
+  const rawWaPhone =
+    phoneWhatsapp ||
+    tenant?.phone_whatsapp ||
+    tenant?.whatsapp ||
+    tenant?.phone ||
+    "";
+  const cleanWaPhone = rawWaPhone ? sanitizePhoneNumber(rawWaPhone) : "";
 
   // 1. Tentar renderizar a partir dos serviços reais cadastrados no Supabase
   const activeServices = (tenant?.services || services || []).filter(Boolean);
@@ -51,15 +60,23 @@ export function TrustMetricsBar({
               ? formatCurrency(Number(service.price))
               : "Sob Consulta";
 
+            const priceSuffix = hasPrice ? ` (${priceTag})` : "";
+            const waText = `Olá! Vi o site de vocês e gostaria de atendimento/orçamento para o serviço: *${service.name}*${priceSuffix}`;
+            const waUrl = cleanWaPhone
+              ? `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(waText)}`
+              : `https://wa.me/?text=${encodeURIComponent(waText)}`;
+
             return (
-              <div
+              <a
                 key={service.id}
-                onClick={() => onSelectService?.(service.id)}
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={`group flex items-start gap-4 p-4.5 rounded-2xl border border-neutral-200/70 dark:border-white/10 ${
                   currentTheme.isDark
                     ? "bg-neutral-900/80 hover:bg-neutral-900"
                     : "bg-white/90 hover:bg-white"
-                } backdrop-blur-md shadow-xs hover:shadow-lg transition-all duration-300 hover:-translate-y-1 cursor-pointer`}
+                } backdrop-blur-md shadow-xs hover:shadow-lg hover:border-emerald-300 transition-all duration-300 hover:-translate-y-1 cursor-pointer`}
               >
                 <div
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-md transition-transform duration-300 group-hover:scale-110 mt-0.5"
@@ -73,7 +90,7 @@ export function TrustMetricsBar({
                 <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <h3
-                      className={`text-xs sm:text-sm font-extrabold ${currentTheme.textPrimary} leading-snug tracking-tight truncate`}
+                      className={`text-xs sm:text-sm font-extrabold ${currentTheme.textPrimary} leading-snug tracking-tight truncate group-hover:text-emerald-700`}
                       title={service.name}
                     >
                       {service.name}
@@ -94,8 +111,12 @@ export function TrustMetricsBar({
                     {service.description ||
                       "Atendimento especializado com alto padrão de qualidade e dedicação."}
                   </p>
+                  <span className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    <MessageCircle className="h-3 w-3 shrink-0" />
+                    <span>Pedir no WhatsApp</span>
+                  </span>
                 </div>
-              </div>
+              </a>
             );
           })}
         </div>

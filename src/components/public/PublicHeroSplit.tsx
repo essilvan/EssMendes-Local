@@ -284,6 +284,7 @@ export function PublicHeroSplit({
   onOpenVehicleQuote,
 }: PublicHeroSplitProps) {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
 
   const currentTheme = theme || NICHE_THEMES.retail_default;
   const subniche = resolvePublicSubniche(tenant, {
@@ -432,18 +433,28 @@ export function PublicHeroSplit({
 
   const isStatusGreen = is24Hours || isOpenNow;
 
-  const handlePillClick = () => {
-    const targetIds = isRestaurant
-      ? ["cardapio"]
-      : ["servicos", "produtos", "agendamento", "socorro-guincho"];
-    for (const id of targetIds) {
-      const el = document.getElementById(id);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth" });
-        return;
-      }
-    }
-    onOpenBooking();
+  const buildServiceWhatsAppUrl = (serviceName: string) => {
+    const matched = (services || []).find(
+      (s) => s?.name?.trim().toLowerCase() === serviceName.trim().toLowerCase()
+    );
+    const isDemoTenant = Boolean(
+      tenant?.is_demo || String(tenant?.slug || "").startsWith("demo-")
+    );
+    const hasFixedPrice =
+      !isDemoTenant &&
+      matched?.price !== null &&
+      matched?.price !== undefined &&
+      Number(matched.price) > 0;
+    const formattedPrice = hasFixedPrice
+      ? ` (${new Intl.NumberFormat("pt-BR", {
+          style: "currency",
+          currency: "BRL",
+        }).format(Number(matched!.price))})`
+      : "";
+    const msg = `Olá! Vi o site de vocês e gostaria de atendimento/orçamento para o serviço: *${serviceName}*${formattedPrice}`;
+    return cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
   };
 
   // Avaliação real em destaque (Zero Mock Data)
@@ -803,21 +814,23 @@ export function PublicHeroSplit({
                 </p>
               )}
 
-              {/* Pills Clicáveis dos Principais Serviços / Categorias */}
+              {/* Pills Clicáveis dos Principais Serviços — redirecionam direto para o WhatsApp */}
               {heroPills && heroPills.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   {heroPills.slice(0, 5).map((pill, idx) => {
                     const Icon = getServiceIcon(pill, currentTheme?.id);
                     return (
-                      <button
+                      <a
                         key={idx}
-                        type="button"
-                        onClick={handlePillClick}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-slate-100 border border-slate-200/90 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition cursor-pointer"
+                        href={buildServiceWhatsAppUrl(pill)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-emerald-50 border border-slate-200/90 hover:border-emerald-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:text-emerald-800 shadow-2xs transition cursor-pointer"
+                        title={`Pedir orçamento para ${pill} no WhatsApp`}
                       >
                         <Icon className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span>{pill}</span>
-                      </button>
+                      </a>
                     );
                   })}
                 </div>
@@ -890,57 +903,28 @@ export function PublicHeroSplit({
               </div>
             </div>
 
-            {/* COLUNA DIREITA: Mosaico Visual Interativo Estilo Airbnb / Google */}
+            {/* COLUNA DIREITA: Foto Principal em Destaque + Miniaturas Clicáveis Abaixo */}
             <div className="w-full lg:col-span-6">
-              {/* Desktop & Tablet: Grade 1 Foto Principal Grande + 2 Empilhadas */}
-              <div className="hidden sm:grid grid-cols-12 gap-2.5 h-[340px] lg:h-[400px] relative">
-                {/* Foto Principal Grande à Esquerda */}
+              {/* 1 Foto Principal Grande no Topo */}
+              <div className="relative w-full h-64 md:h-80 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80 shadow-md group">
                 <button
                   type="button"
-                  onClick={() => setLightboxIndex(0)}
-                  className="col-span-7 h-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80 shadow-md group cursor-pointer relative"
+                  onClick={() => setLightboxIndex(activePhotoIndex)}
+                  className="block h-full w-full cursor-pointer"
+                  aria-label="Ampliar foto do estabelecimento"
                 >
                   <img
-                    src={mosaicPhotos[0]}
-                    alt={`${tenantName} - destaque`}
+                    src={mosaicPhotos[activePhotoIndex] || mosaicPhotos[0]}
+                    alt={`${tenantName} - foto ${activePhotoIndex + 1}`}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     referrerPolicy="no-referrer"
                   />
                 </button>
 
-                {/* 2 Fotos Menores Empilhadas à Direita */}
-                <div className="col-span-5 grid grid-rows-2 gap-2.5 h-full">
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(1)}
-                    className="h-full w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80 shadow-md group cursor-pointer relative"
-                  >
-                    <img
-                      src={mosaicPhotos[1] || mosaicPhotos[0]}
-                      alt={`${tenantName} - foto 2`}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      referrerPolicy="no-referrer"
-                    />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(2)}
-                    className="h-full w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80 shadow-md group cursor-pointer relative"
-                  >
-                    <img
-                      src={mosaicPhotos[2] || mosaicPhotos[0]}
-                      alt={`${tenantName} - foto 3`}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      referrerPolicy="no-referrer"
-                    />
-                  </button>
-                </div>
-
-                {/* Botão Flutuante "Ver todas as fotos" */}
+                {/* Botão flutuante para abrir a galeria completa */}
                 <button
                   type="button"
-                  onClick={() => setLightboxIndex(0)}
+                  onClick={() => setLightboxIndex(activePhotoIndex)}
                   className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-xl bg-white/95 hover:bg-white backdrop-blur-md border border-slate-200 px-3.5 py-2 text-xs font-extrabold text-slate-900 shadow-lg transition active:scale-95 cursor-pointer"
                 >
                   <Camera className="h-3.5 w-3.5 text-slate-700" />
@@ -948,45 +932,34 @@ export function PublicHeroSplit({
                 </button>
               </div>
 
-              {/* Mobile: Foto Principal em Destaque + Carrossel Horizontal de Miniaturas */}
-              <div className="sm:hidden space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => setLightboxIndex(0)}
-                  className="relative block aspect-[16/10] w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-md cursor-pointer"
-                >
-                  <img
-                    src={mosaicPhotos[0]}
-                    alt={tenantName}
-                    className="h-full w-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                  <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-xl bg-white/95 backdrop-blur-md px-3 py-1.5 text-[11px] font-extrabold text-slate-900 shadow-md">
-                    <Camera className="h-3.5 w-3.5" />
-                    <span>Ver fotos ({mosaicPhotos.length})</span>
-                  </span>
-                </button>
-
-                {mosaicPhotos.length > 1 && (
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    {mosaicPhotos.slice(1).map((photo, idx) => (
+              {/* Galeria Horizontal de Miniaturas Clicáveis Logo Abaixo */}
+              {mosaicPhotos.length > 1 && (
+                <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                  {mosaicPhotos.map((photo, idx) => {
+                    const isSelected = idx === activePhotoIndex;
+                    return (
                       <button
-                        key={`mob-thumb-${idx}`}
+                        key={`hero-thumb-${idx}`}
                         type="button"
-                        onClick={() => setLightboxIndex(idx + 1)}
-                        className="h-16 w-24 shrink-0 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs cursor-pointer"
+                        onClick={() => setActivePhotoIndex(idx)}
+                        className={`relative h-16 md:h-20 w-24 md:w-28 shrink-0 rounded-xl overflow-hidden border-2 transition cursor-pointer ${
+                          isSelected
+                            ? "border-emerald-600 ring-2 ring-emerald-500/30 opacity-100 shadow-sm"
+                            : "border-slate-200 opacity-75 hover:opacity-100 hover:border-slate-400"
+                        }`}
+                        aria-label={`Ver foto ${idx + 1} em destaque`}
                       >
                         <img
                           src={photo}
-                          alt={`${tenantName} - foto ${idx + 2}`}
+                          alt={`${tenantName} - miniatura ${idx + 1}`}
                           className="h-full w-full object-cover"
                           referrerPolicy="no-referrer"
                         />
                       </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -116,6 +116,7 @@ export function PremiumTemplateView({
             theme={theme}
             services={services}
             tenant={tenant}
+            phoneWhatsapp={rawPhone}
             onSelectService={(serviceId) => onOpenBooking(serviceId)}
           />
 
