@@ -39,9 +39,22 @@ export function PremiumTemplateView({
   onOpenBooking,
   onOpenVehicleQuote,
 }: TemplateViewProps) {
-  const realRating = profile?.google_rating ?? profile?.rating ?? tenant.google_rating ?? 5.0;
+  const visibleReviews = reviews.filter((r) => r.is_visible !== false);
+  const rawRating = profile?.google_rating ?? profile?.rating ?? tenant.google_rating ?? null;
+  const parsedRating = rawRating !== null && rawRating !== undefined ? Number(rawRating) : null;
+  const realRating = parsedRating !== null && !Number.isNaN(parsedRating) && parsedRating > 0 ? parsedRating : null;
+  const rawReviewCount =
+    profile?.google_reviews_count ?? profile?.review_count ?? tenant.google_reviews_count ?? null;
+  const parsedReviewCount =
+    rawReviewCount !== null && rawReviewCount !== undefined ? Number(rawReviewCount) : 0;
   const realReviewCount =
-    profile?.google_reviews_count ?? profile?.review_count ?? tenant.google_reviews_count ?? reviews.filter((r) => r.is_visible !== false).length;
+    !Number.isNaN(parsedReviewCount) && parsedReviewCount > 0
+      ? parsedReviewCount
+      : visibleReviews.length;
+  const hasGoogleReviews =
+    (realRating !== null && realRating > 0) ||
+    realReviewCount > 0 ||
+    visibleReviews.length > 0;
   const rawPhone =
     profile?.phone_whatsapp ||
     profile?.phone ||
@@ -164,14 +177,16 @@ export function PremiumTemplateView({
       )}
 
       {/* 3º SEÇÕES COMPLEMENTARES: Avaliações, Galeria de Fotos, Sobre, Posts e Mapa/Endereço */}
-      <GoogleReviewsCard
-        tenantName={tenant.name}
-        rating={realRating}
-        reviewCount={realReviewCount}
-        reviews={reviews.filter((r) => r.is_visible !== false)}
-        googleMapsUrl={profile?.google_maps_url}
-        theme={theme}
-      />
+      {hasGoogleReviews && (
+        <GoogleReviewsCard
+          tenantName={tenant.name}
+          rating={realRating}
+          reviewCount={realReviewCount}
+          reviews={visibleReviews}
+          googleMapsUrl={profile?.google_maps_url}
+          theme={theme}
+        />
+      )}
 
       {/* Galeria de Fotos Reais do Estabelecimento em Alta Resolução */}
       {allEstablishmentPhotos.length > 0 && (

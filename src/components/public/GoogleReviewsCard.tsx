@@ -34,8 +34,18 @@ export function GoogleReviewsCard({
     ? reviews.filter((r) => r.is_visible !== false)
     : [];
   const hasReviews = Boolean(reviewsToDisplay && reviewsToDisplay.length > 0);
-  const displayRating = typeof rating === "number" && rating > 0 ? rating.toFixed(1) : "5.0";
-  const displayCount = typeof reviewCount === "number" && reviewCount > 0 ? reviewCount : reviewsToDisplay.length;
+  const numericRating = rating !== null && rating !== undefined ? Number(rating) : 0;
+  const hasRating = !Number.isNaN(numericRating) && numericRating > 0;
+  const displayRating = hasRating ? numericRating.toFixed(1) : "5.0";
+  const displayCount =
+    typeof reviewCount === "number" && reviewCount > 0
+      ? reviewCount
+      : reviewsToDisplay.length;
+
+  // Oculta completamente o bloco quando a loja não possui avaliações nem nota do Google
+  if (!hasRating && displayCount <= 0 && !hasReviews) {
+    return null;
+  }
 
   const currentTheme = theme || NICHE_THEMES.retail_default;
 

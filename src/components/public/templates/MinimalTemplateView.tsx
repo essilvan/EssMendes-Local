@@ -100,9 +100,18 @@ export function MinimalTemplateView({
   const effectiveGalleryPhotos = (customGalleryPhotos && customGalleryPhotos.length > 0) ? customGalleryPhotos : photosData.galleryPhotos;
   const allEstablishmentPhotos = photosData.allPhotos;
 
-  const realRating = profile?.google_rating ?? profile?.rating ?? tenant.google_rating ?? 5.0;
+  const visibleReviews = reviews.filter((r) => r.is_visible !== false);
+  const rawRating = profile?.google_rating ?? profile?.rating ?? tenant.google_rating ?? null;
+  const parsedRating = rawRating !== null && rawRating !== undefined ? Number(rawRating) : null;
+  const realRating = parsedRating !== null && !Number.isNaN(parsedRating) && parsedRating > 0 ? parsedRating : null;
+  const rawReviewCount =
+    profile?.google_reviews_count ?? profile?.review_count ?? tenant.google_reviews_count ?? null;
+  const parsedReviewCount =
+    rawReviewCount !== null && rawReviewCount !== undefined ? Number(rawReviewCount) : 0;
   const realReviewCount =
-    profile?.google_reviews_count ?? profile?.review_count ?? tenant.google_reviews_count ?? reviews.filter((r) => r.is_visible !== false).length;
+    !Number.isNaN(parsedReviewCount) && parsedReviewCount > 0
+      ? parsedReviewCount
+      : visibleReviews.length;
 
   // Identificar segmento do tenant
   const isTimeBasedNiche = ['barbearia', 'salao', 'estetica', 'salao_beleza', 'beleza'].some(n => 

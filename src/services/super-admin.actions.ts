@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant, checkIsSuperAdmin } from "@/lib/supabase/tenant";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -265,26 +266,64 @@ export async function clearManagedTenantAction() {
   redirect("/super-admin");
 }
 
+export interface CreateTenantManualInput {
+  mapsUrl?: string;
+  companyName?: string;
+  customSlug?: string;
+  niche?: string;
+  primaryColor?: string;
+  whatsapp: string;
+  address?: string;
+  description?: string;
+  activateAfterCreate?: boolean;
+  services?: Array<{
+    name: string;
+    price?: number | null;
+    description?: string;
+  }>;
+}
+
+const NICHE_DEFAULT_META: Record<string, { color: string; category: string }> = {
+  car_dealership: { color: "#1E293B", category: "Revenda de Veículos & Seminovos" },
+  towing: { color: "#dc2626", category: "Guincho & Socorro 24h" },
+  automotive: { color: "#2563eb", category: "Oficina Mecânica & Automotivo" },
+  moveis: { color: "#92400e", category: "Móveis & Decoração" },
+  restaurant: { color: "#dc2626", category: "Restaurante & Bar" },
+  confeitaria: { color: "#f43f5e", category: "Confeitaria & Bolos Artesanais" },
+  petshop: { color: "#ea580c", category: "Pet Shop & Veterinária" },
+  barbearia: { color: "#d97706", category: "Barbearia" },
+  estetica_saude: { color: "#0d9488", category: "Saúde & Estética" },
+  retail_default: { color: "#2563eb", category: "Comércio Local" },
+  default: { color: "#0f766e", category: "Serviços Especializados" },
+  servicos: { color: "#0f766e", category: "Serviços Especializados" },
+};
+
 /**
- * Criação Simplificada de Estabelecimento no Super Admin:
- * Cadastra um novo tenant colando apenas o Link do Google Maps e WhatsApp.
+ * Criação Flexível de Estabelecimento no Super Admin:
+ * Suporta tanto cadastro rápido via Link do Google Maps quanto cadastro 100% manual
+ * para estabelecimentos que ainda não possuem Perfil da Empresa no Google.
  */
-export async function createTenantFromGoogleMapsAction(
-  mapsUrl: string,
-  whatsapp: string
+export async function createTenantAction(
+  input: CreateTenantManualInput
 ): Promise<{
   success: boolean;
   tenant?: { id: string; name: string; slug: string };
   error?: string;
 }> {
   try {
-    const cleanMapsUrl = mapsUrl?.trim() || "";
-    const cleanWhatsapp = whatsapp?.trim() || "";
+    const cleanMapsUrl = input.mapsUrl?.trim() || "";
+    const manualCompanyName = input.companyName?.trim() || "";
+    const cleanWhatsapp = input.whatsapp?.trim() || "";
+    const manualAddress = input.address?.trim() || "";
+    const manualDescription = input.description?.trim() || "";
+    const selectedNiche = input.niche?.trim() || "default";
+    const nicheMeta = NICHE_DEFAULT_META[selectedNiche] || NICHE_DEFAULT_META.default;
+    const effectivePrimaryColor = input.primaryColor?.trim() || nicheMeta.color;
 
-    if (!cleanMapsUrl) {
+    if (!cleanMapsUrl && !manualCompanyName) {
       return {
         success: false,
-        error: "Por favor, informe o link do Google Maps da empresa.",
+        error: "Informe o nome do negócio ou cole o link do Google Maps.",
       };
     }
 
@@ -304,30 +343,50 @@ export async function createTenantFromGoogleMapsAction(
       return { success: false, error: "Usuário não autenticado." };
     }
 
-    const { data: tenantUser } = await supabase
-      .from("tenant_users")
-      .select("role")
-      .eq("user_id", user.id)
-      .maybeSingle();
+    let isSuper = checkIsSuperAdmin(user);
+    if (!isSuper) {
+      try {
+        const { data: profileRow } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (profileRow?.role === "super_admin") {
+          isSuper = true;
+        }
+      } catch {}
+    }
 
-    if (!checkIsSuperAdmin(user, tenantUser?.role)) {
+    if (!isSuper) {
+      const { data: tenantUser } = await supabase
+        .from("tenant_users")
+        .select("role")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (checkIsSuperAdmin(user, tenantUser?.role)) {
+        isSuper = true;
+      }
+    }
+
+    if (!isSuper) {
       return { success: false, error: "Acesso restrito ao Super Admin." };
     }
 
-    // 1. Resolve redirecionamento de URL curta (maps.app.goo.gl)
-    const resolvedUrl = await resolveShortGoogleMapsUrl(cleanMapsUrl);
+    const db = createAdminClient();
 
-    let companyName = "";
+    let companyName = manualCompanyName;
     let googlePlaceId = "";
-    let formattedAddress = "";
-    let category = "Serviços Especializados";
+    let formattedAddress = manualAddress;
+    let category = nicheMeta.category;
     let rating: number | null = null;
-    let reviewCount: number | null = null;
+    let reviewCount: number | null = 0;
     let placePhotos: string[] = [];
     let latitude: number | null = null;
     let longitude: number | null = null;
-    let editorialSummary = "";
+    let editorialSummary = manualDescription;
     let openingHours: string[] | null = null;
+    let searchName = "";
     const reviewsToSave: Array<{
       author_name: string;
       rating: number;
@@ -336,191 +395,189 @@ export async function createTenantFromGoogleMapsAction(
       author_photo_url?: string;
     }> = [];
 
-    // 1.1 Extração preliminar de Place ID na URL
-    const chijMatch = resolvedUrl.match(/(ChIJ[a-zA-Z0-9_\-]{20,})/);
-    if (chijMatch && chijMatch[1]) {
-      googlePlaceId = chijMatch[1];
-    }
+    // 1. Se houver link/Place ID do Google Maps, tenta enriquecer via Google Places API
+    if (cleanMapsUrl) {
+      const resolvedUrl = await resolveShortGoogleMapsUrl(cleanMapsUrl);
 
-    // 1.2 Extração de coordenadas na URL
-    const coordsMatch = resolvedUrl.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-    if (coordsMatch && coordsMatch[1] && coordsMatch[2]) {
-      latitude = parseFloat(coordsMatch[1]);
-      longitude = parseFloat(coordsMatch[2]);
-    }
+      const chijMatch = resolvedUrl.match(/(ChIJ[a-zA-Z0-9_\-]{20,})/);
+      if (chijMatch && chijMatch[1]) {
+        googlePlaceId = chijMatch[1];
+      }
 
-    // 1.3 Extração de nome da URL (/place/Nome+Do+Local)
-    const placeNameMatch = resolvedUrl.match(/\/place\/([^/@?]+)/);
-    let searchName = "";
-    if (placeNameMatch && placeNameMatch[1]) {
-      searchName = decodeURIComponent(placeNameMatch[1].replace(/\+/g, " "));
-      // Se contiver vírgula (ex: "Empresa X, Rua tal"), usa a primeira parte
-      if (searchName.includes(",")) {
-        searchName = searchName.split(",")[0].trim();
+      const coordsMatch = resolvedUrl.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+      if (coordsMatch && coordsMatch[1] && coordsMatch[2]) {
+        latitude = parseFloat(coordsMatch[1]);
+        longitude = parseFloat(coordsMatch[2]);
+      }
+
+      const placeNameMatch = resolvedUrl.match(/\/place\/([^/@?]+)/);
+      if (placeNameMatch && placeNameMatch[1]) {
+        searchName = decodeURIComponent(placeNameMatch[1].replace(/\+/g, " "));
+        if (searchName.includes(",")) {
+          searchName = searchName.split(",")[0].trim();
+        }
+      }
+
+      const apiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.GOOGLE_MAPS_API_KEY;
+
+      if (apiKey) {
+        try {
+          let placeDetailsData: any = null;
+
+          if (googlePlaceId) {
+            const detailsUrl = `https://places.googleapis.com/v1/places/${googlePlaceId}`;
+            const fields = [
+              "id",
+              "displayName",
+              "formattedAddress",
+              "rating",
+              "userRatingCount",
+              "reviews",
+              "editorialSummary",
+              "photos",
+              "primaryTypeDisplayName",
+              "location",
+              "regularOpeningHours",
+              "currentOpeningHours",
+            ].join(",");
+
+            const detailsRes = await fetch(detailsUrl, {
+              headers: {
+                "Content-Type": "application/json",
+                "X-Goog-Api-Key": apiKey,
+                "X-Goog-FieldMask": fields,
+              },
+            });
+
+            if (detailsRes.ok) {
+              placeDetailsData = await detailsRes.json();
+            }
+          }
+
+          if (!placeDetailsData && (searchName || cleanMapsUrl)) {
+            const searchUrl = "https://places.googleapis.com/v1/places:searchText";
+            const queryText = searchName || cleanMapsUrl;
+            const fields = [
+              "places.id",
+              "places.displayName",
+              "places.formattedAddress",
+              "places.rating",
+              "places.userRatingCount",
+              "places.reviews",
+              "places.editorialSummary",
+              "places.photos",
+              "places.primaryTypeDisplayName",
+              "places.location",
+              "places.regularOpeningHours",
+              "places.currentOpeningHours",
+            ].join(",");
+
+            const searchRes = await fetch(searchUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Goog-Api-Key": apiKey,
+                "X-Goog-FieldMask": fields,
+              },
+              body: JSON.stringify({
+                textQuery: queryText,
+                languageCode: "pt-BR",
+              }),
+            });
+
+            if (searchRes.ok) {
+              const searchJson = await searchRes.json();
+              if (searchJson.places && searchJson.places.length > 0) {
+                placeDetailsData = searchJson.places[0];
+              }
+            }
+          }
+
+          if (placeDetailsData) {
+            if (placeDetailsData.id) googlePlaceId = placeDetailsData.id;
+            if (!companyName && placeDetailsData.displayName?.text) {
+              companyName = placeDetailsData.displayName.text;
+            }
+            if (!formattedAddress && placeDetailsData.formattedAddress) {
+              formattedAddress = placeDetailsData.formattedAddress;
+            }
+            if (placeDetailsData.rating) {
+              rating = parseFloat(placeDetailsData.rating);
+            }
+            if (placeDetailsData.userRatingCount) {
+              reviewCount = parseInt(placeDetailsData.userRatingCount, 10);
+            }
+            if (
+              selectedNiche === "default" &&
+              placeDetailsData.primaryTypeDisplayName?.text
+            ) {
+              category = placeDetailsData.primaryTypeDisplayName.text;
+            }
+            if (!editorialSummary && placeDetailsData.editorialSummary?.text) {
+              editorialSummary = placeDetailsData.editorialSummary.text;
+            }
+            if (placeDetailsData.location) {
+              latitude = placeDetailsData.location.latitude;
+              longitude = placeDetailsData.location.longitude;
+            }
+            if (Array.isArray(placeDetailsData.photos)) {
+              placePhotos = placeDetailsData.photos
+                .slice(0, 8)
+                .map(
+                  (ph: any) =>
+                    `https://places.googleapis.com/v1/${ph.name}/media?maxHeightPx=800&maxWidthPx=1200&key=${apiKey}`
+                );
+            }
+            if (Array.isArray(placeDetailsData.reviews)) {
+              for (const r of placeDetailsData.reviews.slice(0, 5)) {
+                reviewsToSave.push({
+                  author_name: r.authorAttribution?.displayName || "Cliente Google",
+                  rating: r.rating || 5,
+                  text: r.text?.text || r.originalText?.text || "",
+                  relative_time: r.relativePublishTimeDescription || "recentemente",
+                  author_photo_url: r.authorAttribution?.photoUri || null,
+                });
+              }
+            }
+            const rawHours =
+              placeDetailsData.currentOpeningHours?.weekdayDescriptions ||
+              placeDetailsData.regularOpeningHours?.weekdayDescriptions ||
+              placeDetailsData.current_opening_hours?.weekday_text ||
+              placeDetailsData.opening_hours?.weekday_text ||
+              null;
+            if (rawHours) {
+              openingHours = rawHours;
+            }
+          }
+        } catch (apiErr) {
+          console.warn("[createTenantAction] Erro ao consultar Places API:", apiErr);
+        }
       }
     }
 
-    const apiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.GOOGLE_MAPS_API_KEY;
-
-    // 2. Consulta à Google Places API se houver chave configurada
-    if (apiKey) {
-      try {
-        let placeDetailsData: any = null;
-
-        // Se encontrou Place ID
-        if (googlePlaceId) {
-          const detailsUrl = `https://places.googleapis.com/v1/places/${googlePlaceId}`;
-          const fields = [
-            "id",
-            "displayName",
-            "formattedAddress",
-            "rating",
-            "userRatingCount",
-            "reviews",
-            "editorialSummary",
-            "photos",
-            "primaryTypeDisplayName",
-            "location",
-            "regularOpeningHours",
-            "currentOpeningHours",
-          ].join(",");
-
-          const detailsRes = await fetch(detailsUrl, {
-            headers: {
-              "Content-Type": "application/json",
-              "X-Goog-Api-Key": apiKey,
-              "X-Goog-FieldMask": fields,
-            },
-          });
-
-          if (detailsRes.ok) {
-            placeDetailsData = await detailsRes.json();
-          }
-        }
-
-        // Se não obteve pelo ID direto, pesquisa por texto
-        if (!placeDetailsData && (searchName || cleanMapsUrl)) {
-          const searchUrl = "https://places.googleapis.com/v1/places:searchText";
-          const queryText = searchName || cleanMapsUrl;
-          const fields = [
-            "places.id",
-            "places.displayName",
-            "places.formattedAddress",
-            "places.rating",
-            "places.userRatingCount",
-            "places.reviews",
-            "places.editorialSummary",
-            "places.photos",
-            "places.primaryTypeDisplayName",
-            "places.location",
-            "places.regularOpeningHours",
-            "places.currentOpeningHours",
-          ].join(",");
-
-          const searchRes = await fetch(searchUrl, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Goog-Api-Key": apiKey,
-              "X-Goog-FieldMask": fields,
-            },
-            body: JSON.stringify({
-              textQuery: queryText,
-              languageCode: "pt-BR",
-            }),
-          });
-
-          if (searchRes.ok) {
-            const searchJson = await searchRes.json();
-            if (searchJson.places && searchJson.places.length > 0) {
-              placeDetailsData = searchJson.places[0];
-            }
-          }
-        }
-
-        // Processa dados retornados pelo Google Places
-        if (placeDetailsData) {
-          if (placeDetailsData.id) googlePlaceId = placeDetailsData.id;
-          if (placeDetailsData.displayName?.text) {
-            companyName = placeDetailsData.displayName.text;
-          }
-          if (placeDetailsData.formattedAddress) {
-            formattedAddress = placeDetailsData.formattedAddress;
-          }
-          if (placeDetailsData.rating) {
-            rating = parseFloat(placeDetailsData.rating);
-          }
-          if (placeDetailsData.userRatingCount) {
-            reviewCount = parseInt(placeDetailsData.userRatingCount, 10);
-          }
-          if (placeDetailsData.primaryTypeDisplayName?.text) {
-            category = placeDetailsData.primaryTypeDisplayName.text;
-          }
-          if (placeDetailsData.editorialSummary?.text) {
-            editorialSummary = placeDetailsData.editorialSummary.text;
-          }
-          if (placeDetailsData.location) {
-            latitude = placeDetailsData.location.latitude;
-            longitude = placeDetailsData.location.longitude;
-          }
-          if (Array.isArray(placeDetailsData.photos)) {
-            placePhotos = placeDetailsData.photos
-              .slice(0, 8)
-              .map(
-                (ph: any) =>
-                  `https://places.googleapis.com/v1/${ph.name}/media?maxHeightPx=800&maxWidthPx=1200&key=${apiKey}`
-              );
-          }
-          if (Array.isArray(placeDetailsData.reviews)) {
-            for (const r of placeDetailsData.reviews.slice(0, 5)) {
-              reviewsToSave.push({
-                author_name: r.authorAttribution?.displayName || "Cliente Google",
-                rating: r.rating || 5,
-                text: r.text?.text || r.originalText?.text || "",
-                relative_time: r.relativePublishTimeDescription || "recentemente",
-                author_photo_url: r.authorAttribution?.photoUri || null,
-              });
-            }
-          }
-          const rawHours =
-            placeDetailsData.currentOpeningHours?.weekdayDescriptions ||
-            placeDetailsData.regularOpeningHours?.weekdayDescriptions ||
-            placeDetailsData.current_opening_hours?.weekday_text ||
-            placeDetailsData.opening_hours?.weekday_text ||
-            null;
-          if (rawHours) {
-            openingHours = rawHours;
-          }
-        }
-      } catch (apiErr) {
-        console.warn("[createTenantFromGoogleMapsAction] Erro ao consultar Places API:", apiErr);
-      }
-    }
-
-    // 3. Fallbacks se a API não retornou tudo ou estiver sem chave
+    // 2. Fallbacks limpos sem inventar dados de avaliação do Google
     if (!companyName) {
       companyName = searchName || "Novo Estabelecimento";
     }
 
-    if (!formattedAddress) {
-      formattedAddress = "Endereço a definir";
-    }
-
     const neighborhoodCity = extractNeighborhoodAndCity(formattedAddress);
     const locationLabel = neighborhoodCity ? `em ${neighborhoodCity}` : "na sua região";
-    const headline = `Especialistas em ${category.toLowerCase()} com atendimento de alta qualidade e excelência ${locationLabel}.`;
+    const headline =
+      manualDescription ||
+      `Especialistas em ${category.toLowerCase()} com atendimento de alta qualidade e excelência ${locationLabel}.`;
 
     if (!editorialSummary) {
-      editorialSummary = `Bem-vindo à ${companyName}! Atendimento dedicado, confiança e produtos/serviços de alto padrão para você e sua família.`;
+      editorialSummary = `Bem-vindo à ${companyName}! Atendimento dedicado, confiança e produtos/serviços de alto padrão ${locationLabel}.`;
     }
 
-    // 4. Criação do Tenant com slug único
-    const baseSlug = slugify(companyName) || "empresa-local";
+    // 3. Criação do Tenant com slug único (respeitando slug editado manualmente quando fornecido)
+    const preferredSlugSource = input.customSlug?.trim() || companyName;
+    const baseSlug = slugify(preferredSlugSource) || "empresa-local";
     let finalSlug = baseSlug;
     let counter = 1;
 
     while (true) {
-      const { data: existingSlug } = await supabase
+      const { data: existingSlug } = await db
         .from("tenants")
         .select("id")
         .eq("slug", finalSlug)
@@ -531,14 +588,21 @@ export async function createTenantFromGoogleMapsAction(
       counter++;
     }
 
-    const { data: newTenant, error: insertTenantError } = await supabase
+    const { data: newTenant, error: insertTenantError } = await db
       .from("tenants")
       .insert({
         name: companyName,
         slug: finalSlug,
         plan_tier: "free",
+        niche: selectedNiche === "default" ? "servicos" : selectedNiche,
+        theme_niche: selectedNiche === "default" ? "servicos" : selectedNiche,
+        theme_settings: {
+          template_id: "premium",
+          niche: selectedNiche === "default" ? "servicos" : selectedNiche,
+          primary_color: effectivePrimaryColor,
+        },
         google_rating: rating,
-        google_reviews_count: reviewCount,
+        google_reviews_count: reviewCount ?? 0,
         google_place_id: googlePlaceId || null,
         presence_score: rating ? 75 : 55,
       })
@@ -554,60 +618,81 @@ export async function createTenantFromGoogleMapsAction(
 
     const tenantId = newTenant.id;
 
-    // 5. Criação do Profile em tenant_profiles
+    // 4. Criação do Profile em tenant_profiles
     const logoUrl = placePhotos.length > 0 ? placePhotos[0] : null;
 
-    const { error: profileError } = await supabase.from("tenant_profiles").insert({
+    const { error: profileError } = await db.from("tenant_profiles").insert({
       tenant_id: tenantId,
       name: companyName,
       description: headline,
       editorial_summary: editorialSummary,
-      address: formattedAddress,
+      address: formattedAddress || null,
       phone_whatsapp: cleanWhatsapp,
       phone: cleanWhatsapp,
       logo_url: logoUrl,
-      google_maps_url: cleanMapsUrl,
+      google_maps_url: cleanMapsUrl || null,
       google_place_id: googlePlaceId || null,
       rating: rating,
       google_rating: rating,
-      review_count: reviewCount,
-      google_reviews_count: reviewCount,
+      review_count: reviewCount ?? 0,
+      google_reviews_count: reviewCount ?? 0,
       business_category: category,
       opening_hours_json: openingHours,
       place_photos: placePhotos,
       latitude: latitude,
       longitude: longitude,
-      template_id: "default",
-      primary_color: "#0f766e",
+      template_id: "premium",
+      primary_color: effectivePrimaryColor,
     });
 
     if (profileError) {
-      console.warn("[createTenantFromGoogleMapsAction] Erro ao criar perfil:", profileError);
+      console.warn("[createTenantAction] Erro ao criar perfil:", profileError);
     }
 
-    // 6. Cadastra serviços essenciais sugeridos sob consulta
-    const defaultServices = [
-      {
+    // 5. Cadastra serviços informados manualmente ou serviços iniciais sugeridos sob consulta
+    const manualServices = (input.services || [])
+      .filter((s) => s && s.name && s.name.trim().length > 0)
+      .map((s) => ({
         tenant_id: tenantId,
-        name: `Atendimento / Consulta em ${category}`,
-        description: "Avaliação inicial dedicada e orçamento sob medida sem compromisso.",
+        name: s.name.trim(),
+        description:
+          s.description?.trim() ||
+          `Atendimento especializado em ${s.name.trim()}.`,
         duration_minutes: 45,
-        price: null,
+        price:
+          s.price !== null && s.price !== undefined && Number(s.price) > 0
+            ? Number(s.price)
+            : null,
         is_active: true,
-      },
-      {
-        tenant_id: tenantId,
-        name: "Serviço Especializado Personalizado",
-        description: "Execução com técnicas avançadas e garantia de satisfação.",
-        duration_minutes: 60,
-        price: null,
-        is_active: true,
-      },
-    ];
+      }));
 
-    await supabase.from("services").insert(defaultServices);
+    const servicesToInsert =
+      manualServices.length > 0
+        ? manualServices
+        : [
+            {
+              tenant_id: tenantId,
+              name: `Atendimento / Consulta em ${category}`,
+              description:
+                "Avaliação inicial dedicada e orçamento sob medida sem compromisso.",
+              duration_minutes: 45,
+              price: null,
+              is_active: true,
+            },
+            {
+              tenant_id: tenantId,
+              name: "Serviço Especializado Personalizado",
+              description:
+                "Execução com técnicas avançadas e garantia de satisfação.",
+              duration_minutes: 60,
+              price: null,
+              is_active: true,
+            },
+          ];
 
-    // 7. Salva avaliações reais do Google se encontradas
+    await db.from("services").insert(servicesToInsert);
+
+    // 6. Salva avaliações reais do Google se encontradas (Zero Mock Data)
     if (reviewsToSave.length > 0) {
       const reviewsPayload = reviewsToSave.map((r) => ({
         tenant_id: tenantId,
@@ -618,17 +703,17 @@ export async function createTenantFromGoogleMapsAction(
         author_photo_url: r.author_photo_url,
         is_official_google: true,
       }));
-      await supabase.from("tenant_reviews").insert(reviewsPayload);
+      await db.from("tenant_reviews").insert(reviewsPayload);
     }
 
-    // 8. Vincula o usuário atual como super_admin em tenant_users
-    await supabase.from("tenant_users").insert({
+    // 7. Vincula o usuário atual como super_admin em tenant_users
+    await db.from("tenant_users").insert({
       tenant_id: tenantId,
       user_id: user.id,
       role: "super_admin",
     });
 
-    // 9. Recalcula score de presença inicial
+    // 8. Recalcula score de presença inicial
     try {
       const { scoreResult } = calculateLocalPresenceScore({
         tenant: {
@@ -636,7 +721,7 @@ export async function createTenantFromGoogleMapsAction(
           name: companyName,
           slug: finalSlug,
           google_rating: rating,
-          google_reviews_count: reviewCount,
+          google_reviews_count: reviewCount ?? 0,
         },
         profile: {
           name: companyName,
@@ -650,10 +735,10 @@ export async function createTenantFromGoogleMapsAction(
           place_photos: placePhotos,
           google_rating: rating,
           rating: rating,
-          google_reviews_count: reviewCount,
-          review_count: reviewCount,
+          google_reviews_count: reviewCount ?? 0,
+          review_count: reviewCount ?? 0,
         },
-        servicesCount: 2,
+        servicesCount: servicesToInsert.length,
         productsCount: 0,
         postsCount: 0,
         reviews: reviewsToSave.map((r, idx) => ({
@@ -665,7 +750,7 @@ export async function createTenantFromGoogleMapsAction(
         portfolioCount: 0,
       });
 
-      await supabase
+      await db
         .from("tenants")
         .update({
           presence_score: scoreResult.totalScore,
@@ -674,8 +759,24 @@ export async function createTenantFromGoogleMapsAction(
         .eq("id", tenantId);
     } catch {}
 
+    // 9. Opcionalmente ativa o tenant recém-criado para redirecionar direto à tela de edição
+    if (input.activateAfterCreate) {
+      const cookieStore = await cookies();
+      cookieStore.set("em_active_tenant_id", tenantId, {
+        path: "/",
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 60 * 60 * 24 * 7,
+      });
+    }
+
     revalidatePath("/super-admin");
     revalidatePath("/admin", "layout");
+    revalidatePath("/admin/configuracoes");
+    revalidatePath("/admin/perfil");
+    revalidatePath("/admin/dashboard");
+    revalidatePath(`/${finalSlug}`);
 
     return {
       success: true,
@@ -689,6 +790,20 @@ export async function createTenantFromGoogleMapsAction(
     const msg = err instanceof Error ? err.message : "Erro ao cadastrar estabelecimento";
     return { success: false, error: msg };
   }
+}
+
+/**
+ * Wrapper mantido para retrocompatibilidade com chamadas que passam (mapsUrl, whatsapp).
+ */
+export async function createTenantFromGoogleMapsAction(
+  mapsUrl: string,
+  whatsapp: string
+): Promise<{
+  success: boolean;
+  tenant?: { id: string; name: string; slug: string };
+  error?: string;
+}> {
+  return createTenantAction({ mapsUrl, whatsapp });
 }
 
 /**

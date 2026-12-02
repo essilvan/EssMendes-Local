@@ -408,10 +408,24 @@ export function PublicHeroSplit({
           `${tenantName} ${displayAddress}`
         )}`);
 
-  const hasRating = typeof rating === "number" && rating > 0;
-  const hasReviewCount = typeof reviewCount === "number" && reviewCount > 0;
-  const displayRating = hasRating ? rating.toFixed(1) : "5.0";
-  const displayReviewsCount = hasReviewCount ? `${reviewCount}` : "50+";
+  const numericRating =
+    rating !== null && rating !== undefined ? Number(rating) : 0;
+  const numericReviewCount =
+    reviewCount !== null && reviewCount !== undefined ? Number(reviewCount) : 0;
+  const visibleRealReviews = useMemo(
+    () => (reviews || []).filter((r) => r && r.is_visible !== false),
+    [reviews]
+  );
+  const hasRating = !Number.isNaN(numericRating) && numericRating > 0;
+  const hasReviewCount =
+    !Number.isNaN(numericReviewCount) && numericReviewCount > 0;
+  const hasGoogleReputation =
+    hasRating || hasReviewCount || visibleRealReviews.length > 0;
+  const displayRating = hasRating ? numericRating.toFixed(1) : "5.0";
+  const effectiveReviewsCount = hasReviewCount
+    ? numericReviewCount
+    : visibleRealReviews.length;
+  const displayReviewsCount = `${effectiveReviewsCount}`;
 
   // Detecta atendimento 24h para evitar "Horário sob consulta"
   const rawHoursText = Array.isArray(tenant?.opening_hours)
@@ -625,13 +639,17 @@ export function PublicHeroSplit({
 
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-amber-400/30 text-xs font-semibold text-amber-200">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 shrink-0" />
-                      <span className="font-bold text-white">{displayRating}</span>
-                      <span className="text-amber-100/90">
-                        • {displayReviewsCount} avaliações no Google
-                      </span>
-                    </div>
+                    {hasGoogleReputation && (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-amber-400/30 text-xs font-semibold text-amber-200">
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                        <span className="font-bold text-white">{displayRating}</span>
+                        <span className="text-amber-100/90">
+                          {effectiveReviewsCount > 0
+                            ? `• ${displayReviewsCount} avaliações no Google`
+                            : "• Avaliado no Google"}
+                        </span>
+                      </div>
+                    )}
 
                     <div
                       className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border backdrop-blur-md ${
@@ -751,15 +769,19 @@ export function PublicHeroSplit({
             <div className="w-full lg:col-span-6 space-y-4">
               {/* Badges de Reputação Google + Status */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs">
-                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 shrink-0" />
-                  <span className="font-extrabold text-slate-900">
-                    {displayRating}
-                  </span>
-                  <span className="text-slate-500 font-semibold">
-                    • {displayReviewsCount} avaliações verificadas no Google
-                  </span>
-                </div>
+                {hasGoogleReputation && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs">
+                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                    <span className="font-extrabold text-slate-900">
+                      {displayRating}
+                    </span>
+                    <span className="text-slate-500 font-semibold">
+                      {effectiveReviewsCount > 0
+                        ? `• ${displayReviewsCount} avaliações verificadas no Google`
+                        : "• Nota verificada no Google"}
+                    </span>
+                  </div>
+                )}
 
                 <div
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold border ${
@@ -968,8 +990,12 @@ export function PublicHeroSplit({
         {/* BLOCO DE DESTAQUE VISUAL (3 DIFERENCIAIS) & PROVA SOCIAL GOOGLE     */}
         {/* =================================================================== */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-          {/* 3 Diferenciais Visuais do Nicho */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* 3 Diferenciais Visuais do Nicho (ocupa largura total se não houver avaliações Google) */}
+          <div
+            className={`${
+              hasGoogleReputation ? "lg:col-span-7" : "lg:col-span-12"
+            } grid grid-cols-1 sm:grid-cols-3 gap-3`}
+          >
             {highlights.map((item, idx) => {
               const Icon = item.Icon;
               return (
@@ -995,63 +1021,72 @@ export function PublicHeroSplit({
             })}
           </div>
 
-          {/* Card de Destaque de Avaliação Real / Autoridade Google Maps */}
-          <div className="lg:col-span-5 rounded-2xl border border-amber-200/80 bg-white p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-0.5">
-                {[1, 2, 3, 4, 5].map((starIdx) => (
-                  <Star
-                    key={starIdx}
-                    className="h-4 w-4 fill-amber-400 text-amber-400"
-                  />
-                ))}
-                <span className="ml-1.5 text-xs font-extrabold text-slate-900">
-                  {displayRating}
+          {/* Card de Destaque de Avaliação Real / Autoridade Google Maps (exibido apenas se houver avaliações/nota Google) */}
+          {hasGoogleReputation && (
+            <div className="lg:col-span-5 rounded-2xl border border-amber-200/80 bg-white p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map((starIdx) => (
+                    <Star
+                      key={starIdx}
+                      className="h-4 w-4 fill-amber-400 text-amber-400"
+                    />
+                  ))}
+                  <span className="ml-1.5 text-xs font-extrabold text-slate-900">
+                    {displayRating}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                  <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Google Verified</span>
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
-                <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Google Verified</span>
-              </span>
-            </div>
 
-            {featuredRealReview ? (
-              <>
-                <p className="text-xs sm:text-sm text-slate-700 italic leading-relaxed line-clamp-2">
-                  &ldquo;
-                  {String(
-                    featuredRealReview.review_text || featuredRealReview.text
-                  ).trim()}
-                  &rdquo;
-                </p>
-                <p className="text-[11px] font-bold text-slate-500">
-                  — {featuredRealReview.author_name || "Cliente Google"} •
-                  Avaliação real no Google Maps
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
-                  Nota <strong className="text-slate-900">{displayRating}</strong>{" "}
-                  com{" "}
-                  <strong className="text-slate-900">
-                    {displayReviewsCount} avaliações
-                  </strong>{" "}
-                  de clientes reais no Google Maps
-                  {cleanCity ? ` em ${cleanCity}` : ""}.
-                </p>
-                <a
-                  href={mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline"
-                >
-                  <span>Ver perfil verificado no Google Maps</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </a>
-              </>
-            )}
-          </div>
+              {featuredRealReview ? (
+                <>
+                  <p className="text-xs sm:text-sm text-slate-700 italic leading-relaxed line-clamp-2">
+                    &ldquo;
+                    {String(
+                      featuredRealReview.review_text || featuredRealReview.text
+                    ).trim()}
+                    &rdquo;
+                  </p>
+                  <p className="text-[11px] font-bold text-slate-500">
+                    — {featuredRealReview.author_name || "Cliente Google"} •
+                    Avaliação real no Google Maps
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
+                    Nota <strong className="text-slate-900">{displayRating}</strong>
+                    {effectiveReviewsCount > 0 ? (
+                      <>
+                        {" "}
+                        com{" "}
+                        <strong className="text-slate-900">
+                          {displayReviewsCount} avaliações
+                        </strong>{" "}
+                        de clientes reais no Google Maps
+                      </>
+                    ) : (
+                      " verificada no Google Maps"
+                    )}
+                    {cleanCity ? ` em ${cleanCity}` : ""}.
+                  </p>
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline"
+                  >
+                    <span>Ver perfil verificado no Google Maps</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </a>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

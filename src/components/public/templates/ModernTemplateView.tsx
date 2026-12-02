@@ -110,9 +110,22 @@ export function ModernTemplateView({
   const effectiveGalleryPhotos = (customGalleryPhotos && customGalleryPhotos.length > 0) ? customGalleryPhotos : photosData.galleryPhotos;
   const allEstablishmentPhotos = photosData.allPhotos;
 
-  const realRating = profile?.google_rating ?? profile?.rating ?? tenant.google_rating ?? 5.0;
+  const visibleReviews = reviews.filter((r) => r.is_visible !== false);
+  const rawRating = profile?.google_rating ?? profile?.rating ?? tenant.google_rating ?? null;
+  const parsedRating = rawRating !== null && rawRating !== undefined ? Number(rawRating) : null;
+  const realRating = parsedRating !== null && !Number.isNaN(parsedRating) && parsedRating > 0 ? parsedRating : null;
+  const rawReviewCount =
+    profile?.google_reviews_count ?? profile?.review_count ?? tenant.google_reviews_count ?? null;
+  const parsedReviewCount =
+    rawReviewCount !== null && rawReviewCount !== undefined ? Number(rawReviewCount) : 0;
   const realReviewCount =
-    profile?.google_reviews_count ?? profile?.review_count ?? tenant.google_reviews_count ?? reviews.filter((r) => r.is_visible !== false).length;
+    !Number.isNaN(parsedReviewCount) && parsedReviewCount > 0
+      ? parsedReviewCount
+      : visibleReviews.length;
+  const hasGoogleReviews =
+    (realRating !== null && realRating > 0) ||
+    realReviewCount > 0 ||
+    visibleReviews.length > 0;
 
   // Identificar segmento do tenant
   const isTimeBasedNiche = ['barbearia', 'salao', 'estetica', 'salao_beleza', 'beleza'].some(n => 
@@ -386,68 +399,76 @@ export function ModernTemplateView({
           </div>
         </div>
 
-        {/* BLOCO 3 (1 Col no Desktop): Resumo das Avaliações do Google */}
-        <div className="md:col-span-1 rounded-3xl border border-neutral-200/80 dark:border-white/10 bg-white/95 dark:bg-neutral-900/80 backdrop-blur-md p-6 sm:p-7 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between space-y-5">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-500">
-                <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
-                  Avaliações Google
-                </h2>
-                <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                  {realReviewCount} clientes avaliaram
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-baseline gap-2 pt-1">
-              <span className="text-4xl sm:text-5xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
-                {Number(realRating).toFixed(1)}
-              </span>
-              <div className="flex items-center gap-0.5">
-                {[...Array(5)].map((_, i) => (
-                  <Star
-                    key={i}
-                    className="h-4 w-4 fill-amber-400 text-amber-400"
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Destaque do depoimento real mais recente se houver */}
-            {latestReview ? (
-              <div className="rounded-2xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/5 p-4 space-y-2">
-                <p className="text-xs text-neutral-700 dark:text-neutral-300 italic line-clamp-3 leading-relaxed">
-                  "{latestReview.text || latestReview.review_text}"
-                </p>
-                <div className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 flex items-center justify-between pt-1">
-                  <span>{latestReview.author_name}</span>
-                  <span className="text-amber-500 font-bold">{latestReview.rating}★</span>
+        {/* BLOCO 3 (1 Col no Desktop): Resumo das Avaliações do Google — oculto sem ficha Google */}
+        {hasGoogleReviews && (
+          <div className="md:col-span-1 rounded-3xl border border-neutral-200/80 dark:border-white/10 bg-white/95 dark:bg-neutral-900/80 backdrop-blur-md p-6 sm:p-7 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between space-y-5">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-500">
+                  <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
+                    Avaliações Google
+                  </h2>
+                  <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    {realReviewCount > 0
+                      ? `${realReviewCount} clientes avaliaram`
+                      : "Perfil verificado no Google"}
+                  </span>
                 </div>
               </div>
-            ) : (
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Reconhecimento comprovado e alta pontuação por clientes locais.
-              </p>
-            )}
+
+              <div className="flex items-baseline gap-2 pt-1">
+                <span className="text-4xl sm:text-5xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
+                  {Number(realRating ?? 5.0).toFixed(1)}
+                </span>
+                <div className="flex items-center gap-0.5">
+                  {[...Array(5)].map((_, i) => (
+                    <Star
+                      key={i}
+                      className="h-4 w-4 fill-amber-400 text-amber-400"
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Destaque do depoimento real mais recente se houver */}
+              {latestReview ? (
+                <div className="rounded-2xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/5 p-4 space-y-2">
+                  <p className="text-xs text-neutral-700 dark:text-neutral-300 italic line-clamp-3 leading-relaxed">
+                    "{latestReview.text || latestReview.review_text}"
+                  </p>
+                  <div className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 flex items-center justify-between pt-1">
+                    <span>{latestReview.author_name}</span>
+                    <span className="text-amber-500 font-bold">{latestReview.rating}★</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  Reconhecimento comprovado e alta pontuação por clientes locais.
+                </p>
+              )}
+            </div>
+
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white flex items-center justify-between group pt-3 border-t border-neutral-100 dark:border-white/10 transition"
+            >
+              <span>Ver todas as avaliações</span>
+              <ExternalLink className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
+            </a>
           </div>
+        )}
 
-          <a
-            href={googleMapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white flex items-center justify-between group pt-3 border-t border-neutral-100 dark:border-white/10 transition"
-          >
-            <span>Ver todas as avaliações</span>
-            <ExternalLink className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-          </a>
-        </div>
-
-        {/* BLOCO 4 (2 Cols no Desktop): Agendamento e Contato Rápido */}
-        <div className="md:col-span-2 rounded-3xl border border-white/10 bg-neutral-950 text-white p-7 sm:p-9 shadow-xl shadow-black/25 flex flex-col sm:flex-row items-center justify-between gap-6">
+        {/* BLOCO 4 (2 Cols no Desktop, ou 3 Cols se não houver avaliações Google): Agendamento e Contato Rápido */}
+        <div
+          className={`${
+            hasGoogleReviews ? "md:col-span-2" : "md:col-span-3"
+          } rounded-3xl border border-white/10 bg-neutral-950 text-white p-7 sm:p-9 shadow-xl shadow-black/25 flex flex-col sm:flex-row items-center justify-between gap-6`}
+        >
           <div className="space-y-2 text-center sm:text-left">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-3 py-1 text-xs font-semibold">
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -624,14 +645,16 @@ export function ModernTemplateView({
       )}
 
       {/* 3º SEÇÕES COMPLEMENTARES: Avaliações, Galeria de Fotos, Posts e Mapa/Endereço */}
-      <GoogleReviewsCard
-        tenantName={tenant.name}
-        rating={realRating}
-        reviewCount={realReviewCount}
-        reviews={reviews.filter((r) => r.is_visible !== false)}
-        googleMapsUrl={profile?.google_maps_url}
-        theme={theme}
-      />
+      {hasGoogleReviews && (
+        <GoogleReviewsCard
+          tenantName={tenant.name}
+          rating={realRating}
+          reviewCount={realReviewCount}
+          reviews={visibleReviews}
+          googleMapsUrl={profile?.google_maps_url}
+          theme={theme}
+        />
+      )}
 
       {/* SEÇÃO GLOBAL DE FOTOS DO ESTABELECIMENTO (AMBIENTE & ESTRUTURA COM LIGHTBOX) */}
       {allEstablishmentPhotos.length > 0 && (

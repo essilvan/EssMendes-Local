@@ -214,13 +214,31 @@ export function AutomotiveDealershipStorefront({
   const logoUrl = profile?.logo_url || tenant?.logo_url || null;
 
   const visibleReviews = (reviews || []).filter((r) => r.is_visible !== false);
+  const rawRating =
+    profile?.google_rating ?? profile?.rating ?? tenant?.google_rating ?? null;
+  const parsedRating =
+    rawRating !== null && rawRating !== undefined ? Number(rawRating) : null;
   const realRating =
-    profile?.google_rating ?? profile?.rating ?? tenant?.google_rating ?? 4.9;
-  const realReviewCount =
+    parsedRating !== null && !Number.isNaN(parsedRating) && parsedRating > 0
+      ? parsedRating
+      : null;
+  const rawReviewCount =
     profile?.google_reviews_count ??
     profile?.review_count ??
     tenant?.google_reviews_count ??
-    visibleReviews.length;
+    null;
+  const parsedReviewCount =
+    rawReviewCount !== null && rawReviewCount !== undefined
+      ? Number(rawReviewCount)
+      : 0;
+  const realReviewCount =
+    !Number.isNaN(parsedReviewCount) && parsedReviewCount > 0
+      ? parsedReviewCount
+      : visibleReviews.length;
+  const hasGoogleReviews =
+    (realRating !== null && realRating > 0) ||
+    realReviewCount > 0 ||
+    visibleReviews.length > 0;
 
   const buildWaUrl = (message: string) => {
     const encoded = encodeURIComponent(message);
@@ -378,10 +396,12 @@ export function AutomotiveDealershipStorefront({
                 <span className="truncate text-sm sm:text-base font-black tracking-tight text-slate-900">
                   {tenantName}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-extrabold text-amber-800 shrink-0">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                  <span>{Number(realRating).toFixed(1)} Google</span>
-                </span>
+                {hasGoogleReviews && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-extrabold text-amber-800 shrink-0">
+                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                    <span>{Number(realRating ?? 5.0).toFixed(1)} Google</span>
+                  </span>
+                )}
               </div>
               <p className="truncate text-[11px] sm:text-xs font-medium text-slate-500 flex items-center gap-1">
                 <MapPin className="h-3 w-3 text-slate-400 shrink-0" />

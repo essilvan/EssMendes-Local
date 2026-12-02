@@ -182,8 +182,24 @@ export default async function ConfiguracoesPage() {
       safeTenant.service_fee_percent !== undefined
         ? Number(safeTenant.service_fee_percent)
         : 10,
-    rating: safeProfile.rating ? Number(safeProfile.rating) : 4.9,
-    reviewCount: safeProfile.review_count ? Number(safeProfile.review_count) : 128,
+    rating:
+      safeProfile.google_rating ?? safeProfile.rating ?? safeTenant.google_rating
+        ? Number(
+            safeProfile.google_rating ??
+              safeProfile.rating ??
+              safeTenant.google_rating
+          )
+        : null,
+    reviewCount:
+      safeProfile.google_reviews_count ??
+      safeProfile.review_count ??
+      safeTenant.google_reviews_count
+        ? Number(
+            safeProfile.google_reviews_count ??
+              safeProfile.review_count ??
+              safeTenant.google_reviews_count
+          )
+        : 0,
     slug: safeTenant.slug || "",
     businessAttributes:
       safeTenant.business_attributes ||

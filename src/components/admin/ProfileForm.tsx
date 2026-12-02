@@ -296,8 +296,8 @@ interface ProfileFormProps {
     googleReviewUrl?: string;
     serviceFeeEnabled?: boolean;
     serviceFeePercent?: number;
-    rating?: number;
-    reviewCount?: number;
+    rating?: number | null;
+    reviewCount?: number | null;
     slug: string;
     businessAttributes?: BusinessAttributes | null;
     services?: ServiceSummary[];
@@ -340,8 +340,16 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
   const [primaryColor, setPrimaryColor] = useState<string>(
     initialData.themeSettings?.primary_color || initialData.primaryColor || "#0d9488"
   );
-  const [rating, setRating] = useState<number>(initialData.rating || 4.9);
-  const [reviewCount, setReviewCount] = useState<number>(initialData.reviewCount || 128);
+  const [rating, setRating] = useState<string>(
+    initialData.rating && Number(initialData.rating) > 0
+      ? String(initialData.rating)
+      : ""
+  );
+  const [reviewCount, setReviewCount] = useState<string>(
+    initialData.reviewCount && Number(initialData.reviewCount) > 0
+      ? String(initialData.reviewCount)
+      : ""
+  );
 
   // Google Maps Sync State
   const [googleInput, setGoogleInput] = useState(initialData.googleMapsUrl || "");
@@ -470,8 +478,8 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
         if (res.data.companyName) setCompanyName(res.data.companyName);
         if (res.data.phoneWhatsapp) setPhoneWhatsapp(res.data.phoneWhatsapp);
         if (res.data.address) setAddress(res.data.address);
-        if (res.data.rating) setRating(res.data.rating);
-        if (res.data.reviewCount) setReviewCount(res.data.reviewCount);
+        if (res.data.rating) setRating(String(res.data.rating));
+        if (res.data.reviewCount) setReviewCount(String(res.data.reviewCount));
         if (res.data.googleMapsUrl) setGoogleInput(res.data.googleMapsUrl);
         if (res.data.description) setDescription(res.data.description);
         if (res.data.editorialSummary) setEditorialSummary(res.data.editorialSummary);
@@ -1264,18 +1272,19 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
                 htmlFor="rating"
                 className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
               >
-                Nota Média no Google (1.0 a 5.0)
+                Nota Média no Google (Opcional)
               </label>
               <input
                 id="rating"
                 name="rating"
                 type="number"
                 step="0.1"
-                min="1"
+                min="0"
                 max="5"
+                placeholder="Deixe vazio se não tiver ficha"
                 value={rating}
-                onChange={(e) => setRating(Number(e.target.value))}
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                onChange={(e) => setRating(e.target.value)}
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
               />
             </div>
 
@@ -1285,25 +1294,36 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
                 htmlFor="reviewCount"
                 className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
               >
-                Total de Avaliações Recebidas
+                Total de Avaliações Google (Opcional)
               </label>
               <input
                 id="reviewCount"
                 name="reviewCount"
                 type="number"
                 min="0"
+                placeholder="0"
                 value={reviewCount}
-                onChange={(e) => setReviewCount(Number(e.target.value))}
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                onChange={(e) => setReviewCount(e.target.value)}
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
               />
             </div>
 
             {/* Badge Preview */}
             <div className="flex flex-col justify-end">
-              <div className="flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-700">
-                <span className="font-black text-slate-900 text-sm">{rating}★</span>
-                <span className="text-[11px] text-slate-500 font-medium">({reviewCount} avaliações no site)</span>
-              </div>
+              {Number(rating) > 0 || Number(reviewCount) > 0 ? (
+                <div className="flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-700">
+                  <span className="font-black text-slate-900 text-sm">
+                    {Number(rating) > 0 ? Number(rating).toFixed(1) : "5.0"}★
+                  </span>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    ({Number(reviewCount) || 0} avaliações no site)
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 rounded-xl bg-slate-50 border border-dashed border-slate-300 p-2.5 text-[11px] text-slate-500 font-medium">
+                  <span>Sem ficha Google — selos de avaliações ficam ocultos na vitrine</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

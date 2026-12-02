@@ -15,6 +15,17 @@ export async function updateTenantProfileAction(
   _prevState: ProfileActionState,
   formData: FormData
 ): Promise<ProfileActionState> {
+  const rawRatingStr = formData.get("rating")?.toString().trim() || "";
+  const rawReviewCountStr = formData.get("reviewCount")?.toString().trim() || "";
+  const parsedRatingVal =
+    rawRatingStr && !Number.isNaN(Number(rawRatingStr)) && Number(rawRatingStr) > 0
+      ? Number(rawRatingStr)
+      : null;
+  const parsedReviewCountVal =
+    rawReviewCountStr && !Number.isNaN(Number(rawReviewCountStr)) && Number(rawReviewCountStr) > 0
+      ? Math.floor(Number(rawReviewCountStr))
+      : 0;
+
   const rawData = {
     companyName: formData.get("companyName")?.toString().trim() || "",
     description: formData.get("description")?.toString().trim() || "",
@@ -25,8 +36,8 @@ export async function updateTenantProfileAction(
     primaryColor: formData.get("primaryColor")?.toString().trim() || "",
     googleMapsUrl: formData.get("googleMapsUrl")?.toString().trim() || "",
     googleReviewUrl: formData.get("googleReviewUrl")?.toString().trim() || "",
-    rating: formData.get("rating") ? Number(formData.get("rating")) : 4.9,
-    reviewCount: formData.get("reviewCount") ? Number(formData.get("reviewCount")) : 128,
+    rating: parsedRatingVal,
+    reviewCount: parsedReviewCountVal,
     placePhotos: formData.get("placePhotos")?.toString().trim() || "",
     templateId: formData.get("templateId")?.toString().trim() || "premium",
     themeNiche: formData.get("themeNiche")?.toString().trim() || "",
@@ -110,10 +121,21 @@ export async function updateTenantProfileAction(
       themeNiche,
       primaryColor,
     });
+    const normalizedRating =
+      rating !== null && rating !== undefined && Number(rating) > 0
+        ? Number(rating)
+        : null;
+    const normalizedReviewCount =
+      reviewCount !== null && reviewCount !== undefined && Number(reviewCount) > 0
+        ? Math.floor(Number(reviewCount))
+        : 0;
+
     const tenantUpdateData: Record<string, any> = {
       name: companyName,
       niche: themeNiche || "servicos",
       theme_niche: themeNiche || "servicos",
+      google_rating: normalizedRating,
+      google_reviews_count: normalizedReviewCount,
       theme_settings: {
         template_id: templateId || "premium",
         niche: themeNiche || "servicos",
@@ -164,8 +186,10 @@ export async function updateTenantProfileAction(
       primary_color: primaryColor || "#0d9488",
       template_id: templateId || themeNiche || "premium",
       google_maps_url: googleMapsUrl || null,
-      rating: rating ?? 4.9,
-      review_count: reviewCount ?? 128,
+      rating: normalizedRating,
+      google_rating: normalizedRating,
+      review_count: normalizedReviewCount,
+      google_reviews_count: normalizedReviewCount,
       updated_at: new Date().toISOString(),
     };
 
@@ -196,8 +220,8 @@ export async function updateTenantProfileAction(
         logo_url: logoUrl || null,
         primary_color: primaryColor || "#0d9488",
         google_maps_url: googleMapsUrl || null,
-        rating: rating ?? 4.9,
-        review_count: reviewCount ?? 128,
+        rating: normalizedRating,
+        review_count: normalizedReviewCount,
         updated_at: new Date().toISOString(),
       };
       if (parsedPhotos !== undefined) {

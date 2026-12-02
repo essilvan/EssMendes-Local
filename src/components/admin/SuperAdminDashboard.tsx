@@ -12,6 +12,7 @@ import {
 import type { SuperAdminTenantItem, TenantPermissions, PlatformPixSettings } from "@/types";
 import { PlatformPixSettingsCard } from "@/components/admin/PlatformPixSettingsCard";
 import { NewTenantModal } from "@/components/admin/NewTenantModal";
+import { ManualTenantModal } from "@/components/admin/ManualTenantModal";
 import { TenantAccessModal } from "@/components/admin/TenantAccessModal";
 import { TenantDeleteModal } from "@/components/admin/TenantDeleteModal";
 import { TenantPermissionsModal } from "@/components/admin/TenantPermissionsModal";
@@ -69,6 +70,7 @@ export function SuperAdminDashboard({
   const [tenants, setTenants] = useState<SuperAdminTenantItem[]>(initialTenants);
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [isAdminUsersModalOpen, setIsAdminUsersModalOpen] = useState(false);
 
   // Transitions
@@ -362,11 +364,20 @@ export function SuperAdminDashboard({
 
             <button
               type="button"
+              onClick={() => setIsManualModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/25 hover:bg-emerald-400 transition hover:scale-102 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>+ Nova Vitrine Manual</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setIsModalOpen(true)}
               className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-xs font-bold text-white shadow-md hover:bg-teal-500 transition hover:scale-102 cursor-pointer"
             >
-              <Plus className="h-4 w-4" />
-              <span>➕ Cadastrar Nova Empresa (Setup Rápido via Link do Google Maps)</span>
+              <MapPin className="h-4 w-4" />
+              <span>Importar do Google Maps</span>
             </button>
           </div>
         </div>
@@ -834,6 +845,12 @@ export function SuperAdminDashboard({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSuccess={() => router.refresh()}
+      />
+
+      {/* Modal / Formulário: + Nova Vitrine Manual (sem Google Meu Negócio) */}
+      <ManualTenantModal
+        isOpen={isManualModalOpen}
+        onClose={() => setIsManualModalOpen(false)}
       />
 
       {/* Modal: 🛡️ Gestão de Super Administradores */}

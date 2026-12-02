@@ -37,8 +37,12 @@ export const updateProfileSchema = z.object({
     .or(z.literal("")),
   googleMapsUrl: z.string().optional().or(z.literal("")),
   googleReviewUrl: z.string().optional().or(z.literal("")),
-  rating: z.coerce.number().min(1).max(5).optional(),
-  reviewCount: z.coerce.number().min(0).max(99999).optional(),
+  rating: z
+    .union([z.coerce.number().min(0).max(5), z.null()])
+    .optional(),
+  reviewCount: z
+    .union([z.coerce.number().min(0).max(99999), z.null()])
+    .optional(),
   placePhotos: z.string().optional().or(z.literal("")),
   templateId: z.string().optional().or(z.literal("")),
   themeNiche: z.string().optional().or(z.literal("")),

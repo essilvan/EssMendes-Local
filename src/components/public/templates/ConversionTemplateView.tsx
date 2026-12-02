@@ -259,9 +259,22 @@ export function ConversionTemplateView({
     setTouchStartX(null);
   };
 
-  const realRating = profile?.google_rating ?? profile?.rating ?? tenant.google_rating ?? 5.0;
+  const visibleReviews = reviews.filter((r) => r.is_visible !== false);
+  const rawRating = profile?.google_rating ?? profile?.rating ?? tenant.google_rating ?? null;
+  const parsedRating = rawRating !== null && rawRating !== undefined ? Number(rawRating) : null;
+  const realRating = parsedRating !== null && !Number.isNaN(parsedRating) && parsedRating > 0 ? parsedRating : null;
+  const rawReviewCount =
+    profile?.google_reviews_count ?? profile?.review_count ?? tenant.google_reviews_count ?? null;
+  const parsedReviewCount =
+    rawReviewCount !== null && rawReviewCount !== undefined ? Number(rawReviewCount) : 0;
   const realReviewCount =
-    profile?.google_reviews_count ?? profile?.review_count ?? tenant.google_reviews_count ?? reviews.filter((r) => r.is_visible !== false).length;
+    !Number.isNaN(parsedReviewCount) && parsedReviewCount > 0
+      ? parsedReviewCount
+      : visibleReviews.length;
+  const hasGoogleReviews =
+    (realRating !== null && realRating > 0) ||
+    realReviewCount > 0 ||
+    visibleReviews.length > 0;
 
   // Identificar segmento do tenant
   const isTimeBasedNiche = ['barbearia', 'salao', 'estetica', 'salao_beleza', 'beleza'].some(n => 
@@ -350,20 +363,24 @@ export function ConversionTemplateView({
             {heroSubtitle}
           </p>
 
-          {/* Prova social: Estrelas douradas (⭐⭐⭐⭐⭐), nota média (ex: 4.9) e contagem de avaliações entre parênteses */}
-          <div className="inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-black/40 border border-white/10 backdrop-blur-xs">
-            <div className="flex items-center gap-0.5 text-amber-400">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
-              ))}
+          {/* Prova social: Estrelas douradas (⭐⭐⭐⭐⭐), nota média e contagem de avaliações — oculto sem ficha Google */}
+          {hasGoogleReviews && (
+            <div className="inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-black/40 border border-white/10 backdrop-blur-xs">
+              <div className="flex items-center gap-0.5 text-amber-400">
+                {[...Array(5)].map((_, i) => (
+                  <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
+                ))}
+              </div>
+              <span className="font-bold text-amber-400 text-sm">
+                {Number(realRating ?? 5.0).toFixed(1)}
+              </span>
+              {realReviewCount > 0 && (
+                <span className="text-white/80 text-xs font-medium">
+                  ({realReviewCount} avaliações)
+                </span>
+              )}
             </div>
-            <span className="font-bold text-amber-400 text-sm">
-              {Number(realRating).toFixed(1)}
-            </span>
-            <span className="text-white/80 text-xs font-medium">
-              ({realReviewCount} avaliações)
-            </span>
-          </div>
+          )}
 
           {/* Pills / Diferenciais Dinâmicos (Supabase) */}
           {heroPills && heroPills.length > 0 && (
