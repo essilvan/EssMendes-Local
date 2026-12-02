@@ -122,6 +122,13 @@ export const ADMIN_NAV_MODULES: AdminNavItem[] = [
   },
   // BLOCO AUTOMOTIVO (Apenas tenant.niche === 'automotive' | 'auto')
   {
+    name: "Histórico de OS & Revisões",
+    href: "/admin/os-revisoes",
+    icon: ClipboardList,
+    key: "maintenance_schedules",
+    block: "automotive",
+  },
+  {
     name: "Orçamentos por Placa",
     href: "/admin/orcamentos",
     icon: CarFront,
