@@ -5,7 +5,6 @@ import type { TemplateViewProps } from "./ConversionTemplateView";
 import { getUnifiedEstablishmentPhotos } from "@/utils/establishment-photos";
 import { isRestaurantNiche } from "@/utils/showcase";
 import { PublicHeroSplit } from "../PublicHeroSplit";
-import { TrustMetricsBar } from "../TrustMetricsBar";
 import { ConversionDashboard } from "../ConversionDashboard";
 import { PublicProfessionalsSection } from "../PublicProfessionalsSection";
 import { PublicProductsSection } from "../PublicProductsSection";
@@ -121,19 +120,7 @@ export function PremiumTemplateView({
         />
       ) : (
         <>
-          {/* 2. Faixa de Pilares de Confiança Nobre (4 Blocos Dinâmicos via Supabase) */}
-          <TrustMetricsBar
-            rating={realRating}
-            reviewCount={realReviewCount}
-            businessCategory={profile?.business_category}
-            theme={theme}
-            services={services}
-            tenant={tenant}
-            phoneWhatsapp={rawPhone}
-            onSelectService={(serviceId) => onOpenBooking(serviceId)}
-          />
-
-          {/* 3. Dashboard de Conversão Refinado (Oculto para Guincho 24h e Revenda de Veículos) */}
+          {/* 2. Catálogo & Preços + Agendamento (Oculto para Guincho 24h e Revenda de Veículos) */}
           {resolvePublicSubniche(tenant, profile) !== "towing" &&
             resolvePublicSubniche(tenant, profile) !== "car_dealership" && (
               <ConversionDashboard
