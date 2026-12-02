@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import {
   Plus,
   Search,
@@ -20,6 +27,8 @@ import {
   Phone,
   ClipboardList,
   AlertCircle,
+  Sparkles,
+  Camera,
 } from "lucide-react";
 import {
   createServiceOrderAction,
@@ -180,6 +189,13 @@ export function ServiceOrdersClient({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [updatingKey, setUpdatingKey] = useState<string | null>(null);
 
+  // Estados da Leitura Inteligente de Foto da OS com IA
+  const [isParsingAi, setIsParsingAi] = useState(false);
+  const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null);
+  const [aiSuccessNote, setAiSuccessNote] = useState<string | null>(null);
+  const [aiErrorNote, setAiErrorNote] = useState<string | null>(null);
+  const aiFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const selectedPreset = useMemo(
     () =>
       INTERVAL_PRESETS.find((p) => p.id === selectedPresetId) ||
@@ -216,6 +232,9 @@ export function ServiceOrdersClient({
   };
 
   const resetForm = () => {
+    if (aiPreviewUrl) {
+      URL.revokeObjectURL(aiPreviewUrl);
+    }
     setClientName("");
     setClientWhatsapp("");
     setVehicleModel("");
@@ -228,7 +247,143 @@ export function ServiceOrdersClient({
     setCustomIntervalMonths("6");
     setServiceDate(new Date().toISOString().split("T")[0]);
     setFormError(null);
+    setIsParsingAi(false);
+    setAiPreviewUrl(null);
+    setAiSuccessNote(null);
+    setAiErrorNote(null);
+    if (aiFileInputRef.current) {
+      aiFileInputRef.current.value = "";
+    }
   };
+
+  /**
+   * Envia a foto da OS (selecionada, arrastada ou colada via Ctrl+V) para /api/parse-os
+   * e preenche automaticamente todos os campos do formulário.
+   */
+  const handleParseOsImage = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        setAiErrorNote("Selecione ou cole uma imagem válida (JPG, PNG ou WEBP).");
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setAiErrorNote("A imagem deve ter no máximo 10MB.");
+        return;
+      }
+
+      setAiErrorNote(null);
+      setAiSuccessNote(null);
+      setFormError(null);
+
+      setAiPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(file);
+      });
+
+      setIsParsingAi(true);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+
+        const res = await fetch("/api/parse-os", {
+          method: "POST",
+          body: fd,
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAiErrorNote(
+            data?.error || "Não foi possível ler a foto da Ordem de Serviço."
+          );
+          return;
+        }
+
+        if (data.client_name) setClientName(String(data.client_name));
+        if (data.client_whatsapp) {
+          setClientWhatsapp(formatWhatsAppMask(String(data.client_whatsapp)));
+        }
+        if (data.vehicle_model) setVehicleModel(String(data.vehicle_model));
+        if (data.vehicle_plate) {
+          setVehiclePlate(
+            String(data.vehicle_plate)
+              .toUpperCase()
+              .replace(/[^A-Z0-9-]/g, "")
+          );
+        }
+        if (data.service_performed) {
+          setServicePerformed(String(data.service_performed));
+          setServiceEditedManually(true);
+        }
+        if (
+          data.current_km !== null &&
+          data.current_km !== undefined &&
+          !Number.isNaN(Number(data.current_km))
+        ) {
+          setCurrentKmInput(String(Math.round(Number(data.current_km))));
+        }
+
+        // Seleciona o preset de intervalo correspondente (ou Personalizado) para recalcular na hora
+        const sugKm = Number(data.suggested_interval_km) || 10000;
+        const sugMonths = Number(data.suggested_interval_months) || 5;
+        const serviceLower = String(data.service_performed || "").toLowerCase();
+
+        if (sugKm === 5000 && sugMonths === 5) {
+          setSelectedPresetId("oleo_mineral");
+        } else if (sugKm === 50000 && sugMonths === 36) {
+          setSelectedPresetId("correia_dentada");
+        } else if (sugKm === 10000 && sugMonths === 5) {
+          setSelectedPresetId(
+            serviceLower.includes("alinhamento")
+              ? "alinhamento"
+              : "oleo_sintetico"
+          );
+        } else {
+          setSelectedPresetId("personalizado");
+          setCustomIntervalKm(String(sugKm));
+          setCustomIntervalMonths(String(sugMonths));
+        }
+
+        setAiSuccessNote(
+          "OS lida com sucesso pela IA! Confira os campos abaixo e o cálculo da próxima revisão antes de salvar."
+        );
+      } catch (err) {
+        console.error("[ServiceOrdersClient] Erro ao ler OS com IA:", err);
+        setAiErrorNote(
+          "Falha de conexão ao ler a imagem com IA. Tente novamente."
+        );
+      } finally {
+        setIsParsingAi(false);
+        if (aiFileInputRef.current) {
+          aiFileInputRef.current.value = "";
+        }
+      }
+    },
+    []
+  );
+
+  // Suporte nativo a colar imagem (Ctrl+V) enquanto o modal "+ Registrar OS" estiver aberto
+  useEffect(() => {
+    if (!isModalOpen) return;
+
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith("image/")) {
+          const pastedFile = item.getAsFile();
+          if (pastedFile) {
+            e.preventDefault();
+            void handleParseOsImage(pastedFile);
+            break;
+          }
+        }
+      }
+    };
+
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [isModalOpen, handleParseOsImage]);
 
   const handlePresetChange = (presetId: string) => {
     setSelectedPresetId(presetId);
@@ -805,6 +960,103 @@ export function ServiceOrdersClient({
             </div>
 
             <form onSubmit={handleRegisterOrder} className="space-y-4">
+              {/* Leitura Inteligente de Foto da OS com IA (Upload, Arrastar ou Ctrl+V) */}
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const droppedFile = e.dataTransfer.files?.[0];
+                  if (droppedFile) void handleParseOsImage(droppedFile);
+                }}
+                className="rounded-2xl border-2 border-dashed border-blue-300 bg-gradient-to-br from-blue-50/80 via-white to-indigo-50/60 p-4 space-y-2.5 transition hover:border-blue-400"
+              >
+                <input
+                  ref={aiFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleParseOsImage(f);
+                  }}
+                  disabled={isParsingAi || isSubmitting}
+                  className="hidden"
+                />
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
+                      {isParsingAi ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-4 w-4" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs font-extrabold text-slate-900">
+                        Ler Foto da OS com IA
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        {isParsingAi
+                          ? "Lendo Ordem de Serviço..."
+                          : "Selecione uma foto, arraste aqui ou pressione Ctrl+V para preencher os campos automaticamente."}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => aiFileInputRef.current?.click()}
+                    disabled={isParsingAi || isSubmitting}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs disabled:opacity-50 transition cursor-pointer shrink-0"
+                  >
+                    {isParsingAi ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Lendo Ordem de Serviço...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="h-3.5 w-3.5" />
+                        <span>Enviar / Tirar Foto</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {aiPreviewUrl && (
+                  <div className="flex items-center gap-3 pt-1">
+                    <img
+                      src={aiPreviewUrl}
+                      alt="Prévia da foto da OS"
+                      className="h-12 w-12 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      {isParsingAi ? (
+                        <p className="text-xs font-bold text-blue-700 animate-pulse">
+                          Lendo Ordem de Serviço... Extraindo cliente, placa, KM e serviços.
+                        </p>
+                      ) : aiSuccessNote ? (
+                        <p className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          <span>{aiSuccessNote}</span>
+                        </p>
+                      ) : aiErrorNote ? (
+                        <p className="text-[11px] font-semibold text-rose-700">
+                          {aiErrorNote}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
+
+                {!aiPreviewUrl && aiErrorNote && (
+                  <p className="text-[11px] font-semibold text-rose-700">
+                    {aiErrorNote}
+                  </p>
+                )}
+              </div>
+
               {/* Cliente + WhatsApp */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
