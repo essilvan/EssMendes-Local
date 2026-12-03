@@ -148,10 +148,10 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. Chama Gemini 2.5 Flash com saída estritamente JSON
+    // 3. Chama Gemini 3.5 Flash Lite com saída estritamente JSON
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       generationConfig: {
         responseMimeType: "application/json",
         temperature: 0.1,
