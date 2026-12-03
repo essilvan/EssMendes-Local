@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { getTenantAnalyticsSummary } from "@/services/analytics.actions";
 import { getTenantLocalScore } from "@/services/presence-score.service";
@@ -10,6 +11,9 @@ import { PresenceScoreCard } from "@/components/admin/PresenceScoreCard";
 import { RadarAlertsCard } from "@/components/admin/RadarAlertsCard";
 import { OpportunitiesCard } from "@/components/admin/OpportunitiesCard";
 import { DashboardShowcaseButton } from "@/components/admin/DashboardShowcaseButton";
+import { GoogleRankingTrackerCard } from "@/components/admin/GoogleRankingTrackerCard";
+import { buildDefaultRankingKeyword } from "@/utils/ranking-keyword";
+import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
@@ -67,15 +71,18 @@ export default async function AdminDashboardPage({
   }
 
   const supabase = await createClient();
+  const adminDb = createAdminClient();
   const tenantId = tenantContext.tenantId;
 
-  // 1. Busca dados em paralelo (Analytics, Score Modular, Radar e Oportunidades)
+  // 1. Busca dados em paralelo (Analytics, Score Modular, Radar, Oportunidades, Perfil e Ranking Google)
   const [
     analytics,
     scoreResult,
     oppsRes,
     radarRes,
     recentAppointmentsRaw,
+    profileMetaRes,
+    rankingsRes,
   ] = await Promise.all([
     getTenantAnalyticsSummary(tenantId),
     getTenantLocalScore(tenantId),
@@ -87,7 +94,23 @@ export default async function AdminDashboardPage({
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false })
       .limit(3),
+    adminDb
+      .from("tenant_profiles")
+      .select("address, business_category, google_place_id")
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+    adminDb
+      .from("google_rankings")
+      .select("*")
+      .eq("store_id", tenantId)
+      .order("checked_at", { ascending: false })
+      .limit(2),
   ]);
+
+  const initialRankings = (
+    !rankingsRes.error && Array.isArray(rankingsRes.data) ? rankingsRes.data : []
+  ) as GoogleRankingRecord[];
+  const rankingsTableMissing = rankingsRes.error?.code === "42P01";
 
   const opportunities = oppsRes.data || [];
   const radarAlerts = radarRes.data || [];
@@ -203,6 +226,30 @@ export default async function AdminDashboardPage({
           </div>
         </div>
       </div>
+
+      {/* 🚀 DESTAQUE 1.5: RASTREADOR DE POSIÇÃO LOCAL NO GOOGLE (SOB DEMANDA) */}
+      <GoogleRankingTrackerCard
+        storeId={tenantId}
+        storeName={companyName}
+        googlePlaceId={
+          (tenantContext.tenant as any)?.google_place_id ||
+          profileMetaRes.data?.google_place_id ||
+          null
+        }
+        defaultKeyword={buildDefaultRankingKeyword({
+          niche:
+            (tenantContext.tenant as any)?.niche ||
+            (tenantContext.tenant as any)?.theme_niche ||
+            (tenantContext.tenant as any)?.theme_settings?.niche,
+          category: profileMetaRes.data?.business_category,
+          address:
+            profileMetaRes.data?.address ||
+            (tenantContext.tenant as any)?.address,
+          storeName: companyName,
+        })}
+        initialRankings={initialRankings}
+        tableMissingError={rankingsTableMissing}
+      />
 
       {/* 🚀 DESTAQUE 1: MÉTRICAS DE CONVERSÃO NO TOPO (Cliques WhatsApp, Visitas na Vitrine e Agendamentos) */}
       <div className="space-y-4">

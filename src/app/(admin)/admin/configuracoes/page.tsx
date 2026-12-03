@@ -1,6 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { ProfileForm } from "@/components/admin/ProfileForm";
+import { GoogleRankingTrackerCard } from "@/components/admin/GoogleRankingTrackerCard";
+import { buildDefaultRankingKeyword } from "@/utils/ranking-keyword";
+import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
 import { Settings, AlertCircle } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +14,8 @@ export default async function ConfiguracoesPage() {
   let profile: any = null;
   let settings: any[] = [];
   let rawServices: any[] = [];
+  let initialRankings: GoogleRankingRecord[] = [];
+  let rankingsTableMissing = false;
   let user: any = null;
   let tenantError: string | null = null;
 
@@ -97,6 +103,23 @@ export default async function ConfiguracoesPage() {
       } catch (sEx) {
         console.warn("[ConfiguracoesPage] Aviso ao buscar services:", sEx);
       }
+
+      // 5.5 Buscar últimas 2 medições de ranking local no Google (sob demanda)
+      try {
+        const adminDb = createAdminClient();
+        const { data: rankRows, error: rankErr } = await adminDb
+          .from("google_rankings")
+          .select("*")
+          .eq("store_id", tenant.id)
+          .order("checked_at", { ascending: false })
+          .limit(2);
+
+        if (rankErr?.code === "42P01") {
+          rankingsTableMissing = true;
+        } else if (!rankErr && Array.isArray(rankRows)) {
+          initialRankings = rankRows as GoogleRankingRecord[];
+        }
+      } catch {}
     }
 
     // 6. Buscar platform_settings com tolerância a ausência da tabela
@@ -241,6 +264,23 @@ export default async function ConfiguracoesPage() {
             <p className="mt-0.5">{tenantError}</p>
           </div>
         </div>
+      )}
+
+      {/* Card Compacto: Ranking Local no Google (Sob Demanda) */}
+      {safeTenant.id && (
+        <GoogleRankingTrackerCard
+          storeId={safeTenant.id}
+          storeName={initialData.companyName || "Sua Loja"}
+          googlePlaceId={safeTenant.google_place_id || safeProfile.google_place_id || null}
+          defaultKeyword={buildDefaultRankingKeyword({
+            niche: initialData.themeNiche,
+            category: safeProfile.business_category,
+            address: initialData.address,
+            storeName: initialData.companyName,
+          })}
+          initialRankings={initialRankings}
+          tableMissingError={rankingsTableMissing}
+        />
       )}
 
       {/* Formulário Isolado com 'use client' */}
