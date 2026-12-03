@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import type { TenantReview, Service } from "@/types";
 import { generateWhatsAppUrl, sanitizePhoneNumber } from "@/utils/phone";
+import { trackStoreEvent } from "@/utils/track-store-event";
 import {
   extractNeighborhoodAndCity,
   sanitizeDescription,
@@ -701,6 +702,13 @@ export function PublicHeroSplit({
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() =>
+                      trackStoreEvent(
+                        tenant?.id,
+                        "whatsapp_click",
+                        "Contato Geral"
+                      )
+                    }
                     className="w-full sm:w-auto px-5 py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-lg bg-emerald-600 hover:bg-emerald-500 text-white transition active:scale-95"
                   >
                     <MessageCircle className="h-4 w-4 shrink-0" />
@@ -722,6 +730,9 @@ export function PublicHeroSplit({
                   href={mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() =>
+                    trackStoreEvent(tenant?.id, "map_click", "Como Chegar (Hero)")
+                  }
                   className="w-full sm:w-auto px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-white transition active:scale-95"
                 >
                   <MapPin className="h-4 w-4 text-amber-400 shrink-0" />
@@ -847,6 +858,9 @@ export function PublicHeroSplit({
                         href={buildServiceWhatsAppUrl(pill)}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() =>
+                          trackStoreEvent(tenant?.id, "whatsapp_click", pill)
+                        }
                         className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-emerald-50 border border-slate-200/90 hover:border-emerald-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:text-emerald-800 shadow-2xs transition cursor-pointer"
                         title={`Pedir orçamento para ${pill} no WhatsApp`}
                       >
@@ -904,6 +918,13 @@ export function PublicHeroSplit({
                     href={whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() =>
+                      trackStoreEvent(
+                        tenant?.id,
+                        "whatsapp_click",
+                        "Contato Geral"
+                      )
+                    }
                     className="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-md shadow-emerald-600/20 transition active:scale-[0.98]"
                   >
                     <MessageCircle className="h-4 w-4 shrink-0 fill-white text-emerald-600" />
@@ -916,6 +937,9 @@ export function PublicHeroSplit({
                   href={mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() =>
+                    trackStoreEvent(tenant?.id, "map_click", "Como Chegar (Hero)")
+                  }
                   className="inline-flex items-center justify-center gap-1.5 h-12 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-sm font-bold shadow-2xs transition active:scale-[0.98]"
                   title="Ver localização e traçar rota no Google Maps"
                 >

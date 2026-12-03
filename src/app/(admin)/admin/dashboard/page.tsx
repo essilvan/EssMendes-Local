@@ -12,8 +12,10 @@ import { RadarAlertsCard } from "@/components/admin/RadarAlertsCard";
 import { OpportunitiesCard } from "@/components/admin/OpportunitiesCard";
 import { DashboardShowcaseButton } from "@/components/admin/DashboardShowcaseButton";
 import { GoogleRankingTrackerCard } from "@/components/admin/GoogleRankingTrackerCard";
+import { StoreMetricsMovementsCard } from "@/components/admin/StoreMetricsMovementsCard";
 import { buildDefaultRankingKeyword } from "@/utils/ranking-keyword";
 import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
+import { getStoreEventsSummary } from "@/services/store-events.service";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
@@ -83,6 +85,7 @@ export default async function AdminDashboardPage({
     recentAppointmentsRaw,
     profileMetaRes,
     rankingsRes,
+    storeEventsSummary,
   ] = await Promise.all([
     getTenantAnalyticsSummary(tenantId),
     getTenantLocalScore(tenantId),
@@ -105,6 +108,7 @@ export default async function AdminDashboardPage({
       .eq("store_id", tenantId)
       .order("checked_at", { ascending: false })
       .limit(2),
+    getStoreEventsSummary(tenantId, "30d"),
   ]);
 
   const initialRankings = (
@@ -226,6 +230,12 @@ export default async function AdminDashboardPage({
           </div>
         </div>
       </div>
+
+      {/* 🚀 DESEMPENHO & MOVIMENTAÇÕES DA VITRINE (store_events) */}
+      <StoreMetricsMovementsCard
+        storeId={tenantId}
+        initialSummary={storeEventsSummary}
+      />
 
       {/* 🚀 DESTAQUE 1.5: RASTREADOR DE POSIÇÃO LOCAL NO GOOGLE (SOB DEMANDA) */}
       <GoogleRankingTrackerCard

@@ -5,6 +5,7 @@ import type { Service, PortfolioItem, TenantProfile, TenantPost } from "@/types"
 import { BeforeAfterShowcase } from "./BeforeAfterShowcase";
 import { BookingWidgetCard } from "./BookingWidgetCard";
 import { sanitizePhoneNumber } from "@/utils/phone";
+import { trackStoreEvent } from "@/utils/track-store-event";
 import {
   Sparkles,
   Clock,
@@ -196,6 +197,13 @@ export function ConversionDashboard({
                   href={serviceWhatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() =>
+                    trackStoreEvent(
+                      tenant.id,
+                      "whatsapp_click",
+                      service?.name || "Serviço"
+                    )
+                  }
                   className="group relative rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white dark:bg-zinc-900/90 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:border-emerald-300 dark:hover:border-emerald-500/40 flex flex-col justify-between gap-4 cursor-pointer"
                 >
                   <div className="space-y-2">

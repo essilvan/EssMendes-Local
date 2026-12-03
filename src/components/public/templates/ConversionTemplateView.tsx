@@ -754,6 +754,7 @@ export function ConversionTemplateView({
 
       {/* 7. HORÁRIOS & LOCALIZAÇÃO */}
       <MapLocationCard
+        tenantId={tenant.id}
         tenantName={tenant.name}
         address={profile?.address || tenant.address}
         placeId={placeId}

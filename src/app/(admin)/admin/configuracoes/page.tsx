@@ -3,8 +3,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { ProfileForm } from "@/components/admin/ProfileForm";
 import { GoogleRankingTrackerCard } from "@/components/admin/GoogleRankingTrackerCard";
+import { StoreMetricsMovementsCard } from "@/components/admin/StoreMetricsMovementsCard";
 import { buildDefaultRankingKeyword } from "@/utils/ranking-keyword";
 import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
+import {
+  getStoreEventsSummary,
+  type StoreEventsSummary,
+} from "@/services/store-events.service";
 import { Settings, AlertCircle } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +21,7 @@ export default async function ConfiguracoesPage() {
   let rawServices: any[] = [];
   let initialRankings: GoogleRankingRecord[] = [];
   let rankingsTableMissing = false;
+  let storeEventsSummary: StoreEventsSummary | null = null;
   let user: any = null;
   let tenantError: string | null = null;
 
@@ -119,6 +125,11 @@ export default async function ConfiguracoesPage() {
         } else if (!rankErr && Array.isArray(rankRows)) {
           initialRankings = rankRows as GoogleRankingRecord[];
         }
+      } catch {}
+
+      // 5.6 Buscar resumo de movimentações da vitrine (store_events)
+      try {
+        storeEventsSummary = await getStoreEventsSummary(tenant.id, "30d");
       } catch {}
     }
 
@@ -264,6 +275,14 @@ export default async function ConfiguracoesPage() {
             <p className="mt-0.5">{tenantError}</p>
           </div>
         </div>
+      )}
+
+      {/* Desempenho & Movimentações da Vitrine (store_events) */}
+      {safeTenant.id && storeEventsSummary && (
+        <StoreMetricsMovementsCard
+          storeId={safeTenant.id}
+          initialSummary={storeEventsSummary}
+        />
       )}
 
       {/* Card Compacto: Ranking Local no Google (Sob Demanda) */}

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { sanitizePhoneNumber } from "@/utils/phone";
 import { recordAnalyticsEvent } from "@/actions/analytics";
+import { trackStoreEvent } from "@/utils/track-store-event";
 
 interface WhatsAppFloatingButtonProps {
   tenantId: string;
@@ -40,6 +41,7 @@ export function WhatsAppFloatingButton({
   const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(messageText)}`;
 
   const handleClick = () => {
+    trackStoreEvent(tenantId, "whatsapp_click", "Contato Geral");
     const isMobile =
       typeof navigator !== "undefined" &&
       /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
