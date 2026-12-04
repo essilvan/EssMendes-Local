@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { MessageCircle, Calendar, MapPin, Phone } from "lucide-react";
 import { generateWhatsAppUrl, sanitizePhoneNumber } from "@/utils/phone";
 import { recordAnalyticsEvent } from "@/actions/analytics";
+import { trackStoreEvent } from "@/utils/track-store-event";
 import type { NicheThemeConfig } from "@/config/tenant-themes";
 
 interface MobileStickyBarProps {
@@ -68,10 +69,12 @@ export function MobileStickyBar({
         )}`);
 
   const handleWhatsAppClick = () => {
+    trackStoreEvent(tenantId, "whatsapp_click", "Contato Geral");
     recordAnalyticsEvent(tenantId, "click_whatsapp", "mobile");
   };
 
   const handleLocationClick = () => {
+    trackStoreEvent(tenantId, "map_click", "Rota / Mapa (Mobile)");
     recordAnalyticsEvent(tenantId, "click_directions", "mobile");
   };
 

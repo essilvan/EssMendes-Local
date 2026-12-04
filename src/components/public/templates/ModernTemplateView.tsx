@@ -685,6 +685,7 @@ export function ModernTemplateView({
 
       {/* 6. LOCALIZAÇÃO E HORÁRIOS */}
       <MapLocationCard
+        tenantId={tenant.id}
         tenantName={tenant.name}
         address={profile?.address || tenant.address}
         placeId={tenant.place_id || tenant.google_place_id || profile?.place_id || profile?.google_place_id}

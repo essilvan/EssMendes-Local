@@ -1,21 +1,38 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
 
 const ALLOWED_EVENTS = new Set(["page_view", "whatsapp_click", "map_click"]);
 
 const BOT_USER_AGENT_REGEX =
-  /bot|crawl|spider|slurp|mediapartners|facebookexternalhit|whatsapp|twitterbot|linkedinbot|embedly|quora link preview|showyoubot|outbrain|pinterest|slackbot|vkshare|w3c_validator|bingpreview|duckduckbot|baiduspider|yandex|applebot|semrush|ahrefs|mj12bot|dotbot|petalbot|bytespider|headlesschrome|lighthouse|pagespeed|uptimerobot|pingdom|curl|wget|python-requests/i;
+  /googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|applebot|semrushbot|ahrefsbot|mj12bot|dotbot|petalbot|bytespider|facebookexternalhit|twitterbot|linkedinbot|embedly|quora link preview|showyoubot|outbrain|pinterest|slackbot|w3c_validator|lighthouse|pagespeed|uptimerobot|pingdom/i;
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function jsonWithCors(payload: Record<string, unknown>, status = 200) {
+  return NextResponse.json(payload, { status, headers: CORS_HEADERS });
+}
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: CORS_HEADERS,
+  });
+}
+
 export async function POST(request: Request) {
   try {
     const userAgent = request.headers.get("user-agent") || "";
-    if (!userAgent || BOT_USER_AGENT_REGEX.test(userAgent)) {
-      return NextResponse.json({ ok: true, ignored: true }, { status: 200 });
+    if (userAgent && BOT_USER_AGENT_REGEX.test(userAgent)) {
+      return jsonWithCors({ ok: true, ignored: true }, 200);
     }
 
     const body = await request.json().catch(() => ({}));
@@ -28,20 +45,43 @@ export async function POST(request: Request) {
     const metadata = rawMetadata ? rawMetadata.slice(0, 200) : null;
 
     if (!UUID_REGEX.test(storeId)) {
-      return NextResponse.json(
-        { ok: false, error: "store_id inválido." },
-        { status: 400 }
-      );
+      console.error("[/api/track] store_id inválido recebido:", {
+        store_id: body?.store_id,
+        event_type: eventType,
+      });
+      return jsonWithCors({ ok: false, error: "store_id inválido." }, 400);
     }
 
     if (!ALLOWED_EVENTS.has(eventType)) {
-      return NextResponse.json(
-        { ok: false, error: "event_type inválido." },
-        { status: 400 }
+      console.error("[/api/track] event_type inválido recebido:", {
+        store_id: storeId,
+        event_type: eventType,
+      });
+      return jsonWithCors({ ok: false, error: "event_type inválido." }, 400);
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    if (!supabaseUrl || !supabaseKey) {
+      console.error(
+        "[/api/track] Variáveis NEXT_PUBLIC_SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY/NEXT_PUBLIC_SUPABASE_ANON_KEY ausentes."
+      );
+      return jsonWithCors(
+        { ok: false, error: "Configuração do Supabase ausente no servidor." },
+        500
       );
     }
 
-    const supabase = createAdminClient();
+    const supabase = createClient(supabaseUrl, supabaseKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+
     const { error } = await supabase.from("store_events").insert({
       store_id: storeId,
       event_type: eventType,
@@ -49,16 +89,30 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      // Ignora silenciosamente se a tabela ainda não foi migrada para não impactar a vitrine
-      if (error.code !== "42P01") {
-        console.warn("[/api/track] Aviso ao gravar store_events:", error.message);
-      }
-      return NextResponse.json({ ok: false }, { status: 200 });
+      console.error("[/api/track] Falha ao inserir em store_events:", {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+        store_id: storeId,
+        event_type: eventType,
+        metadata,
+      });
+      return jsonWithCors(
+        { ok: false, error: error.message, code: error.code },
+        500
+      );
     }
 
-    return NextResponse.json({ ok: true }, { status: 200 });
+    return jsonWithCors({ ok: true }, 200);
   } catch (err) {
-    console.warn("[/api/track] Exceção:", err);
-    return NextResponse.json({ ok: false }, { status: 200 });
+    console.error("[/api/track] Exceção ao processar evento:", err);
+    return jsonWithCors(
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : "Erro interno em /api/track",
+      },
+      500
+    );
   }
 }
