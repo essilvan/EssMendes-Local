@@ -2,8 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { ProfileForm } from "@/components/admin/ProfileForm";
-import { GoogleRankingTrackerCard } from "@/components/admin/GoogleRankingTrackerCard";
-import { StoreMetricsMovementsCard } from "@/components/admin/StoreMetricsMovementsCard";
+import { StorePerformanceAndRankingPanel } from "@/components/admin/StorePerformanceAndRankingPanel";
 import { buildDefaultRankingKeyword } from "@/utils/ranking-keyword";
 import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
 import {
@@ -277,17 +276,9 @@ export default async function ConfiguracoesPage() {
         </div>
       )}
 
-      {/* Desempenho & Movimentações da Vitrine (store_events) */}
-      {safeTenant.id && storeEventsSummary && (
-        <StoreMetricsMovementsCard
-          storeId={safeTenant.id}
-          initialSummary={storeEventsSummary}
-        />
-      )}
-
-      {/* Card Compacto: Ranking Local no Google (Sob Demanda) */}
+      {/* Métricas da Vitrine, Ranking Local & Relatório Executivo PDF */}
       {safeTenant.id && (
-        <GoogleRankingTrackerCard
+        <StorePerformanceAndRankingPanel
           storeId={safeTenant.id}
           storeName={initialData.companyName || "Sua Loja"}
           googlePlaceId={safeTenant.google_place_id || safeProfile.google_place_id || null}
@@ -297,8 +288,18 @@ export default async function ConfiguracoesPage() {
             address: initialData.address,
             storeName: initialData.companyName,
           })}
+          initialSummary={
+            storeEventsSummary || {
+              range: "30d",
+              page_views: 0,
+              whatsapp_clicks: 0,
+              map_clicks: 0,
+              conversion_rate: 0,
+              top_whatsapp_services: [],
+            }
+          }
           initialRankings={initialRankings}
-          tableMissingError={rankingsTableMissing}
+          rankingsTableMissing={rankingsTableMissing}
         />
       )}
 

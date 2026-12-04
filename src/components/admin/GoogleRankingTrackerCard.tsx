@@ -26,6 +26,11 @@ interface GoogleRankingTrackerCardProps {
   defaultKeyword: string;
   initialRankings: GoogleRankingRecord[];
   tableMissingError?: boolean;
+  onRankingChange?: (
+    latest: GoogleRankingRecord | null,
+    previousPosition: number | null,
+    hasPrevious: boolean
+  ) => void;
 }
 
 function formatCheckedAt(iso?: string | null): string {
@@ -48,6 +53,7 @@ export function GoogleRankingTrackerCard({
   defaultKeyword,
   initialRankings,
   tableMissingError = false,
+  onRankingChange,
 }: GoogleRankingTrackerCardProps) {
   const [latestRanking, setLatestRanking] = useState<GoogleRankingRecord | null>(
     initialRankings[0] || null
@@ -102,15 +108,23 @@ export function GoogleRankingTrackerCard({
         return;
       }
 
+      let nextPrevPos = previousPosition;
+      let nextHasPrev = hasPreviousMeasurement;
       if (latestRanking) {
-        setPreviousPosition(latestRanking.position);
+        nextPrevPos = latestRanking.position;
+        nextHasPrev = true;
+        setPreviousPosition(nextPrevPos);
         setHasPreviousMeasurement(true);
       } else if (data.previous_position !== undefined) {
-        setPreviousPosition(data.previous_position);
-        setHasPreviousMeasurement(data.previous_position !== null);
+        nextPrevPos = data.previous_position;
+        nextHasPrev = data.previous_position !== null;
+        setPreviousPosition(nextPrevPos);
+        setHasPreviousMeasurement(nextHasPrev);
       }
 
-      setLatestRanking(data.ranking as GoogleRankingRecord);
+      const nextRanking = data.ranking as GoogleRankingRecord;
+      setLatestRanking(nextRanking);
+      onRankingChange?.(nextRanking, nextPrevPos, nextHasPrev);
       if (data.persistence_warning) {
         setWarningMsg(String(data.persistence_warning));
       }
@@ -183,7 +197,7 @@ export function GoogleRankingTrackerCard({
   const competitors: RankingCompetitor[] = Array.isArray(
     latestRanking?.top_competitors
   )
-    ? latestRanking.top_competitors.slice(0, 3)
+    ? latestRanking.top_competitors
     : [];
 
   return (
@@ -204,7 +218,7 @@ export function GoogleRankingTrackerCard({
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Acompanhe a posição de <strong>{storeName}</strong> no Top 20 do Google Maps e os 3 líderes da busca.
+              Acompanhe a posição de <strong>{storeName}</strong> no Top 20 do Google Maps e todos os concorrentes acima dela.
             </p>
           </div>
         </div>
@@ -306,60 +320,82 @@ export function GoogleRankingTrackerCard({
             </div>
           </div>
 
-          {/* Mini-lista dos 3 Primeiros Colocados */}
+          {/* Lista completa de estabelecimentos do #1 até a loja do cliente (ou Top 20) */}
           <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-2.5">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-              <Trophy className="h-3.5 w-3.5 text-amber-500" />
-              <span>Top 3 Concorrentes no Google para esta busca</span>
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                <Trophy className="h-3.5 w-3.5 text-amber-500" />
+                <span>
+                  {latestRanking.position !== null
+                    ? `Ranking Completo (#1 até #${latestRanking.position}º)`
+                    : `Top ${competitors.length} do Google para esta busca`}
+                </span>
+              </p>
+              <span className="text-[10px] font-semibold text-slate-500">
+                {competitors.length}{" "}
+                {competitors.length === 1 ? "listado" : "listados"}
+              </span>
+            </div>
 
             {competitors.length === 0 ? (
               <p className="text-xs text-slate-500">
                 Nenhum estabelecimento retornado para esta busca.
               </p>
             ) : (
-              <div className="space-y-1.5">
-                {competitors.map((comp) => (
-                  <div
-                    key={`${comp.position}-${comp.name}`}
-                    className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs ${
-                      comp.is_current_store
-                        ? "border-emerald-300 bg-emerald-50 font-bold text-emerald-950"
-                        : "border-slate-200/80 bg-white text-slate-800"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-black ${
-                          comp.position === 1
-                            ? "bg-amber-100 text-amber-800"
-                            : comp.position === 2
-                            ? "bg-slate-200 text-slate-700"
-                            : "bg-orange-100 text-orange-800"
-                        }`}
-                      >
-                        #{comp.position}
-                      </span>
-                      <span className="truncate font-bold">{comp.name}</span>
-                      {comp.is_current_store && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[9px] font-extrabold text-white shrink-0">
-                          <CheckCircle2 className="h-2.5 w-2.5" />
-                          <span>Sua loja</span>
-                        </span>
-                      )}
-                    </div>
+              <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-1">
+                {competitors.map((comp) => {
+                  const isClientRow = Boolean(
+                    comp.is_client ?? comp.is_current_store
+                  );
+                  const totalReviews =
+                    comp.user_ratings_total ?? comp.reviews_count ?? 0;
 
-                    <div className="flex items-center gap-1 text-[11px] font-bold text-slate-600 shrink-0">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                      <span className="text-slate-900">
-                        {comp.rating !== null ? comp.rating.toFixed(1) : "--"}
-                      </span>
-                      <span className="text-slate-400 font-medium">
-                        ({comp.reviews_count})
-                      </span>
+                  return (
+                    <div
+                      key={`${comp.position}-${comp.name}`}
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs ${
+                        isClientRow
+                          ? "border-emerald-400 bg-emerald-50 font-bold text-emerald-950 shadow-2xs ring-1 ring-emerald-400/40"
+                          : "border-slate-200/80 bg-white text-slate-800"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-black ${
+                            isClientRow
+                              ? "bg-emerald-600 text-white"
+                              : comp.position === 1
+                              ? "bg-amber-100 text-amber-800"
+                              : comp.position === 2
+                              ? "bg-slate-200 text-slate-700"
+                              : comp.position === 3
+                              ? "bg-orange-100 text-orange-800"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          #{comp.position}
+                        </span>
+                        <span className="truncate font-bold">{comp.name}</span>
+                        {isClientRow && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[9px] font-extrabold text-white shrink-0">
+                            <CheckCircle2 className="h-2.5 w-2.5" />
+                            <span>Sua loja</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 text-[11px] font-bold text-slate-600 shrink-0">
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                        <span className="text-slate-900">
+                          {comp.rating !== null ? comp.rating.toFixed(1) : "--"}
+                        </span>
+                        <span className="text-slate-400 font-medium">
+                          ({totalReviews})
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

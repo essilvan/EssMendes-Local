@@ -18,6 +18,7 @@ import type {
 interface StoreMetricsMovementsCardProps {
   storeId: string;
   initialSummary: StoreEventsSummary;
+  onSummaryChange?: (summary: StoreEventsSummary) => void;
 }
 
 const RANGE_OPTIONS: Array<{ id: StoreEventsRange; label: string }> = [
@@ -29,6 +30,7 @@ const RANGE_OPTIONS: Array<{ id: StoreEventsRange; label: string }> = [
 export function StoreMetricsMovementsCard({
   storeId,
   initialSummary,
+  onSummaryChange,
 }: StoreMetricsMovementsCardProps) {
   const [range, setRange] = useState<StoreEventsRange>(initialSummary.range);
   const [summary, setSummary] = useState<StoreEventsSummary>(initialSummary);
@@ -48,6 +50,7 @@ export function StoreMetricsMovementsCard({
       if (res.ok) {
         const data = (await res.json()) as StoreEventsSummary;
         setSummary(data);
+        onSummaryChange?.(data);
       }
     } catch (err) {
       console.warn("[StoreMetricsMovementsCard] Erro ao filtrar período:", err);

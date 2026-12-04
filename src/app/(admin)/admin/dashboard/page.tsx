@@ -11,8 +11,7 @@ import { PresenceScoreCard } from "@/components/admin/PresenceScoreCard";
 import { RadarAlertsCard } from "@/components/admin/RadarAlertsCard";
 import { OpportunitiesCard } from "@/components/admin/OpportunitiesCard";
 import { DashboardShowcaseButton } from "@/components/admin/DashboardShowcaseButton";
-import { GoogleRankingTrackerCard } from "@/components/admin/GoogleRankingTrackerCard";
-import { StoreMetricsMovementsCard } from "@/components/admin/StoreMetricsMovementsCard";
+import { StorePerformanceAndRankingPanel } from "@/components/admin/StorePerformanceAndRankingPanel";
 import { buildDefaultRankingKeyword } from "@/utils/ranking-keyword";
 import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
 import { getStoreEventsSummary } from "@/services/store-events.service";
@@ -231,14 +230,8 @@ export default async function AdminDashboardPage({
         </div>
       </div>
 
-      {/* 🚀 DESEMPENHO & MOVIMENTAÇÕES DA VITRINE (store_events) */}
-      <StoreMetricsMovementsCard
-        storeId={tenantId}
-        initialSummary={storeEventsSummary}
-      />
-
-      {/* 🚀 DESTAQUE 1.5: RASTREADOR DE POSIÇÃO LOCAL NO GOOGLE (SOB DEMANDA) */}
-      <GoogleRankingTrackerCard
+      {/* 🚀 MÉTRICAS DA VITRINE, RANKING LOCAL & RELATÓRIO EXECUTIVO PDF */}
+      <StorePerformanceAndRankingPanel
         storeId={tenantId}
         storeName={companyName}
         googlePlaceId={
@@ -257,8 +250,9 @@ export default async function AdminDashboardPage({
             (tenantContext.tenant as any)?.address,
           storeName: companyName,
         })}
+        initialSummary={storeEventsSummary}
         initialRankings={initialRankings}
-        tableMissingError={rankingsTableMissing}
+        rankingsTableMissing={rankingsTableMissing}
       />
 
       {/* 🚀 DESTAQUE 1: MÉTRICAS DE CONVERSÃO NO TOPO (Cliques WhatsApp, Visitas na Vitrine e Agendamentos) */}

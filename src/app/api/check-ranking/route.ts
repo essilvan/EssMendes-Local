@@ -9,8 +9,10 @@ export interface RankingCompetitor {
   position: number;
   name: string;
   rating: number | null;
-  reviews_count: number;
+  user_ratings_total: number;
+  reviews_count?: number;
   place_id: string | null;
+  is_client: boolean;
   is_current_store?: boolean;
 }
 
@@ -190,15 +192,23 @@ export async function POST(request: Request) {
       }
     }
 
-    // 5. Extrai os 3 primeiros colocados (concorrentes no topo da busca)
+    // 5. Salva lista completa desde o #1 até a posição da loja do cliente (ou até #20 se fora do Top 20)
+    const sliceLimit = foundPosition !== null ? foundPosition : rawPlaces.length;
     const topCompetitors: RankingCompetitor[] = rawPlaces
-      .slice(0, 3)
+      .slice(0, sliceLimit)
       .map((place, idx) => {
         const placeId = normalizePlaceId(place?.id) || null;
         const name = String(place?.displayName?.text || "Estabelecimento").trim();
-        const isCurrentStore =
-          (Boolean(targetPlaceId) && placeId === targetPlaceId) ||
-          (Boolean(targetStoreName) && namesMatch(name, targetStoreName));
+        const isClient =
+          foundPosition !== null
+            ? idx + 1 === foundPosition
+            : (Boolean(targetPlaceId) && placeId === targetPlaceId) ||
+              (Boolean(targetStoreName) && namesMatch(name, targetStoreName));
+        const totalRatings =
+          place?.userRatingCount !== undefined &&
+          place?.userRatingCount !== null
+            ? Number(place.userRatingCount)
+            : 0;
 
         return {
           position: idx + 1,
@@ -207,13 +217,11 @@ export async function POST(request: Request) {
             place?.rating !== undefined && place?.rating !== null
               ? Number(place.rating)
               : null,
-          reviews_count:
-            place?.userRatingCount !== undefined &&
-            place?.userRatingCount !== null
-              ? Number(place.userRatingCount)
-              : 0,
+          user_ratings_total: totalRatings,
+          reviews_count: totalRatings,
           place_id: placeId,
-          is_current_store: isCurrentStore,
+          is_client: isClient,
+          is_current_store: isClient,
         };
       });
 
