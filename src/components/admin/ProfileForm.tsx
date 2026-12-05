@@ -57,9 +57,11 @@ import {
   Flame,
   Wine,
   Soup,
+  QrCode,
 } from "lucide-react";
 import { ImageUpload } from "@/components/ui/ImageUpload";
 import { CoverImageUploader } from "@/components/admin/CoverImageUploader";
+import { GoogleReviewQrDisplayModal } from "@/components/admin/GoogleReviewQrDisplayModal";
 import { COLOR_PRESETS } from "@/utils/color";
 import { NICHE_THEMES, type ThemeNiche } from "@/config/tenant-themes";
 import type { BusinessAttributes } from "@/types";
@@ -292,6 +294,7 @@ interface ProfileFormProps {
       primary_color?: string;
       [key: string]: any;
     } | null;
+    googlePlaceId?: string;
     googleMapsUrl?: string;
     googleReviewUrl?: string;
     serviceFeeEnabled?: boolean;
@@ -356,6 +359,7 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
   const [googleReviewUrl, setGoogleReviewUrl] = useState(
     initialData.googleReviewUrl || ""
   );
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [serviceFeeEnabled, setServiceFeeEnabled] = useState<boolean>(
     Boolean(initialData.serviceFeeEnabled)
   );
@@ -1164,14 +1168,36 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
               </p>
             </div>
 
-            <Link
-              href="/admin/avaliacoes"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
-            >
-              <span>Gerenciar Comentários</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsQrModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-xs transition cursor-pointer"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span>Gerar Placa QR Code (Avaliação Google)</span>
+              </button>
+
+              <Link
+                href="/admin/avaliacoes"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
+              >
+                <span>Gerenciar Comentários</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
+
+          <GoogleReviewQrDisplayModal
+            isOpen={isQrModalOpen}
+            onClose={() => setIsQrModalOpen(false)}
+            companyName={companyName || initialData.companyName}
+            logoUrl={logoUrl || initialData.logoUrl}
+            googlePlaceId={initialData.googlePlaceId}
+            googleReviewUrl={googleReviewUrl}
+            googleMapsUrl={googleInput}
+            primaryColor={primaryColor}
+          />
 
           <div className="grid gap-6 sm:grid-cols-3">
             {/* Link Google Maps */}

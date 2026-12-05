@@ -203,6 +203,8 @@ export default async function ConfiguracoesPage() {
       safeProfile.template_id ||
       "default",
     themeSettings: safeTenant.theme_settings || null,
+    googlePlaceId:
+      safeTenant.google_place_id || safeProfile.google_place_id || "",
     googleMapsUrl: safeProfile.google_maps_url || "",
     googleReviewUrl:
       safeTenant.google_review_url ||
