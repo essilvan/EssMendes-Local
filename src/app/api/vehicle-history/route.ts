@@ -50,7 +50,6 @@ export async function POST(request: Request) {
     const storeId =
       typeof body?.store_id === "string" ? body.store_id.trim() : "";
     const normalizedPlate = normalizePlate(body?.plate);
-    const phoneLast4 = String(body?.phone_last4 || "").replace(/\D/g, "");
 
     if (!UUID_REGEX.test(storeId)) {
       return jsonWithCors(
@@ -66,24 +65,14 @@ export async function POST(request: Request) {
       );
     }
 
-    if (phoneLast4.length !== 4) {
-      return jsonWithCors(
-        {
-          success: false,
-          error: "Informe exatamente os 4 últimos dígitos do WhatsApp.",
-        },
-        400
-      );
-    }
-
     const hyphenatedPlate = formatPlateWithHyphen(normalizedPlate);
     const supabase = createAdminClient();
 
-    // Consulta segura filtrada pela oficina atual e possíveis formatos de placa (com/sem hífen)
+    // Consulta estritamente técnica (LGPD: nunca seleciona nem retorna client_name ou client_whatsapp)
     const { data, error } = await supabase
       .from("service_orders")
       .select(
-        "id, vehicle_model, vehicle_plate, service_performed, service_date, current_km, next_review_km, reminder_date, client_whatsapp"
+        "id, vehicle_model, vehicle_plate, service_performed, service_date, current_km, next_review_km, reminder_date"
       )
       .eq("store_id", storeId)
       .or(
@@ -93,7 +82,10 @@ export async function POST(request: Request) {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.error("[/api/vehicle-history] Erro ao consultar service_orders:", error);
+      console.error(
+        "[/api/vehicle-history] Erro ao consultar service_orders:",
+        error
+      );
       if (error.code === "42P01") {
         return jsonWithCors({ success: true, records: [] }, 200);
       }
@@ -108,20 +100,8 @@ export async function POST(request: Request) {
 
     const rows = Array.isArray(data) ? data : [];
 
-    // Confirma placa normalizada e 4 últimos dígitos do WhatsApp sem expor PII (LGPD)
     const matchedRecords: PublicVehicleHistoryItem[] = rows
-      .filter((row: any) => {
-        const rowPlate = normalizePlate(row?.vehicle_plate);
-        const rowPhoneDigits = String(row?.client_whatsapp || "").replace(
-          /\D/g,
-          ""
-        );
-        return (
-          rowPlate === normalizedPlate &&
-          rowPhoneDigits.length >= 4 &&
-          rowPhoneDigits.endsWith(phoneLast4)
-        );
-      })
+      .filter((row: any) => normalizePlate(row?.vehicle_plate) === normalizedPlate)
       .map((row: any) => ({
         id: String(row.id),
         vehicle_model: String(row.vehicle_model || "Veículo"),
@@ -138,7 +118,7 @@ export async function POST(request: Request) {
         success: true,
         records: matchedRecords,
       },
-      { status: 200 }.status
+      200
     );
   } catch (err) {
     console.error("[/api/vehicle-history] Exceção:", err);

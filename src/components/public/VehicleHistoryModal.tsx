@@ -66,7 +66,6 @@ export function VehicleHistoryModal({
   phoneWhatsapp,
 }: VehicleHistoryModalProps) {
   const [plate, setPlate] = useState("");
-  const [phoneLast4, setPhoneLast4] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
@@ -92,15 +91,9 @@ export function VehicleHistoryModal({
     setErrorMsg(null);
 
     const normalizedPlate = plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const cleanLast4 = phoneLast4.replace(/\D/g, "");
 
     if (normalizedPlate.length < 7) {
       setErrorMsg("Digite a placa completa do veículo (7 caracteres).");
-      return;
-    }
-
-    if (cleanLast4.length !== 4) {
-      setErrorMsg("Digite exatamente os 4 últimos dígitos do seu WhatsApp.");
       return;
     }
 
@@ -112,7 +105,6 @@ export function VehicleHistoryModal({
         body: JSON.stringify({
           store_id: storeId,
           plate: normalizedPlate,
-          phone_last4: cleanLast4,
         }),
       });
 
@@ -146,7 +138,7 @@ export function VehicleHistoryModal({
 
   const scheduleWaMessage = latestRecord
     ? `Olá, equipe da *${tenantName}*! Consultei o histórico do meu *${latestRecord.vehicle_model}* (placa *${latestRecord.vehicle_plate}*) pelo site e gostaria de agendar a próxima revisão.`
-    : `Olá, equipe da *${tenantName}*! Gostaria de agendar uma revisão para o meu veículo${
+    : `Olá, equipe da *${tenantName}*! Gostaria de agendar a primeira revisão do meu veículo${
         plate ? ` (placa *${plate}*)` : ""
       }.`;
 
@@ -187,67 +179,41 @@ export function VehicleHistoryModal({
           </button>
         </div>
 
-        {/* Formulário de Consulta */}
+        {/* Formulário de Consulta (Apenas Placa) */}
         {!hasSearched ? (
           <form onSubmit={handleSubmit} className="space-y-4">
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Consulte as manutenções realizadas na nossa oficina, quilometragem registrada e a previsão da próxima revisão do seu carro.
+              Digite a placa do seu carro para consultar as manutenções realizadas na nossa oficina, KM registrado e a previsão da próxima revisão.
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="vh-plate"
-                  className="block text-xs font-bold text-slate-700"
-                >
-                  Placa do Veículo *
-                </label>
-                <input
-                  id="vh-plate"
-                  type="text"
-                  required
-                  maxLength={8}
-                  placeholder="ABC-1D23"
-                  value={plate}
-                  onChange={(e) => {
-                    setPlate(formatPlateMask(e.target.value));
-                    setErrorMsg(null);
-                  }}
-                  disabled={isLoading}
-                  autoFocus
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-3.5 py-2.5 font-mono text-sm font-extrabold uppercase tracking-wider text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="vh-phone-last4"
-                  className="block text-xs font-bold text-slate-700"
-                >
-                  4 últimos dígitos do WhatsApp *
-                </label>
-                <input
-                  id="vh-phone-last4"
-                  type="tel"
-                  inputMode="numeric"
-                  required
-                  maxLength={4}
-                  placeholder="Ex: 5292"
-                  value={phoneLast4}
-                  onChange={(e) => {
-                    setPhoneLast4(e.target.value.replace(/\D/g, "").slice(0, 4));
-                    setErrorMsg(null);
-                  }}
-                  disabled={isLoading}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-3.5 py-2.5 font-mono text-sm font-extrabold tracking-widest text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vh-plate"
+                className="block text-xs font-bold text-slate-700"
+              >
+                Placa do Veículo *
+              </label>
+              <input
+                id="vh-plate"
+                type="text"
+                required
+                maxLength={8}
+                placeholder="ABC-1D23"
+                value={plate}
+                onChange={(e) => {
+                  setPlate(formatPlateMask(e.target.value));
+                  setErrorMsg(null);
+                }}
+                disabled={isLoading}
+                autoFocus
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-4 py-3 font-mono text-base font-extrabold uppercase tracking-widest text-center text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+              />
             </div>
 
             <div className="flex items-start gap-2 rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2.5 text-[11px] text-slate-600">
               <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
               <span>
-                Consulta protegida (LGPD): exibimos apenas os dados técnicos de manutenção do veículo mediante validação dos 4 últimos dígitos do WhatsApp cadastrado.
+                Privacidade garantida (LGPD): exibimos apenas os dados técnicos de revisão e quilometragem do veículo, sem expor dados pessoais.
               </span>
             </div>
 
@@ -271,7 +237,7 @@ export function VehicleHistoryModal({
               ) : (
                 <>
                   <Search className="h-4 w-4" />
-                  <span>Ver Histórico</span>
+                  <span>Consultar Histórico</span>
                 </>
               )}
             </button>
@@ -286,10 +252,10 @@ export function VehicleHistoryModal({
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm font-extrabold text-slate-900">
-                    Nenhuma revisão encontrada para esta placa
+                    Ainda não há revisões registradas para a placa {plate}
                   </p>
                   <p className="text-xs text-slate-500">
-                    Verifique se a placa <strong>{plate}</strong> e os 4 últimos dígitos do WhatsApp (<strong>{phoneLast4}</strong>) conferem com o cadastro feito na oficina.
+                    Se você ainda não trouxe seu veículo para revisão conosco, aproveite para agendar sua primeira revisão agora pelo WhatsApp!
                   </p>
                 </div>
                 <button
@@ -298,7 +264,7 @@ export function VehicleHistoryModal({
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Tentar outra placa</span>
+                  <span>Consultar outra placa</span>
                 </button>
               </div>
             ) : (
@@ -406,7 +372,7 @@ export function VehicleHistoryModal({
               </>
             )}
 
-            {/* Rodapé do Modal: Agendar Próxima Revisão no WhatsApp */}
+            {/* Rodapé do Modal: Agendar Revisão no WhatsApp */}
             <div className="pt-3 border-t border-slate-100">
               <a
                 href={scheduleWaUrl}
@@ -416,7 +382,9 @@ export function VehicleHistoryModal({
                   trackStoreEvent(
                     storeId,
                     "whatsapp_click",
-                    "Agendar Revisão (Histórico Veículo)"
+                    records.length > 0
+                      ? "Agendar Revisão (Histórico Veículo)"
+                      : "Agendar Primeira Revisão (Histórico Veículo)"
                   )
                 }
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] px-5 py-3 text-xs sm:text-sm font-extrabold text-white shadow-md shadow-[#25D366]/25 transition active:scale-[0.98]"
@@ -429,7 +397,11 @@ export function VehicleHistoryModal({
                 >
                   <path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7 .9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z" />
                 </svg>
-                <span>Agendar Próxima Revisão no WhatsApp</span>
+                <span>
+                  {records.length > 0
+                    ? "Agendar Próxima Revisão no WhatsApp"
+                    : "Agendar Primeira Revisão no WhatsApp"}
+                </span>
               </a>
             </div>
           </div>
