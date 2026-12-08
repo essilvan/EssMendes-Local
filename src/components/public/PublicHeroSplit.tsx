@@ -24,7 +24,9 @@ import {
   HeartHandshake,
   BadgeCheck,
   Truck,
+  ClipboardList,
 } from "lucide-react";
+import { VehicleHistoryModal } from "./VehicleHistoryModal";
 import type { TenantReview, Service } from "@/types";
 import { generateWhatsAppUrl, sanitizePhoneNumber } from "@/utils/phone";
 import { trackStoreEvent } from "@/utils/track-store-event";
@@ -286,6 +288,7 @@ export function PublicHeroSplit({
 }: PublicHeroSplitProps) {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
+  const [isVehicleHistoryOpen, setIsVehicleHistoryOpen] = useState(false);
 
   const currentTheme = theme || NICHE_THEMES.retail_default;
   const subniche = resolvePublicSubniche(tenant, {
@@ -947,6 +950,20 @@ export function PublicHeroSplit({
                   <span>Como Chegar</span>
                 </a>
               </div>
+
+              {/* Botão Discreto Exclusivo para Oficinas / Auto Centers: Histórico do Meu Veículo */}
+              {isAutomotive && tenant?.id && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsVehicleHistoryOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100/80 px-4 py-2 text-xs font-extrabold text-blue-800 shadow-2xs transition active:scale-[0.98] cursor-pointer"
+                  >
+                    <ClipboardList className="h-4 w-4 text-blue-600 shrink-0" />
+                    <span>Histórico do Meu Veículo</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* COLUNA DIREITA: Foto Principal em Destaque + Miniaturas Clicáveis Abaixo */}
@@ -1115,6 +1132,16 @@ export function PublicHeroSplit({
       </section>
 
       {renderLightbox()}
+
+      {isAutomotive && tenant?.id && (
+        <VehicleHistoryModal
+          isOpen={isVehicleHistoryOpen}
+          onClose={() => setIsVehicleHistoryOpen(false)}
+          storeId={tenant.id}
+          tenantName={tenantName}
+          phoneWhatsapp={phoneWhatsapp}
+        />
+      )}
     </>
   );
 }
