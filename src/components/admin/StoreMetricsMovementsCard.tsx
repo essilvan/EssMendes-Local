@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { hasOpenAdminModal } from "@/hooks/useUnreadVehicleQuotesCount";
 import {
   Eye,
   MessageCircle,
@@ -35,6 +36,51 @@ export function StoreMetricsMovementsCard({
   const [range, setRange] = useState<StoreEventsRange>(initialSummary.range);
   const [summary, setSummary] = useState<StoreEventsSummary>(initialSummary);
   const [isLoading, setIsLoading] = useState(false);
+
+  const refreshSilently = useCallback(
+    async (targetRange: StoreEventsRange) => {
+      if (document.visibilityState !== "visible" || hasOpenAdminModal()) return;
+      try {
+        const res = await fetch(
+          `/api/admin/store-events?store_id=${encodeURIComponent(
+            storeId
+          )}&range=${encodeURIComponent(targetRange)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as StoreEventsSummary;
+          setSummary(data);
+          onSummaryChange?.(data);
+        }
+      } catch {}
+    },
+    [storeId, onSummaryChange]
+  );
+
+  // Polling silencioso a cada 30s + atualização ao voltar para a aba (visibilitychange / focus)
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      void refreshSilently(range);
+    }, 30000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshSilently(range);
+      }
+    };
+    const handleFocus = () => {
+      void refreshSilently(range);
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [range, refreshSilently]);
 
   const handleRangeChange = async (nextRange: StoreEventsRange) => {
     if (nextRange === range && !isLoading) return;
@@ -73,9 +119,15 @@ export function StoreMetricsMovementsCard({
             <BarChart3 className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-              Desempenho &amp; Movimentações
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                Desempenho &amp; Movimentações
+              </h2>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Atualizado em tempo real • a cada 30s</span>
+              </span>
+            </div>
             <p className="text-xs text-slate-500">
               Visualizações da vitrine, cliques para orçamento no WhatsApp e rotas no mapa.
             </p>

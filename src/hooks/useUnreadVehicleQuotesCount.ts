@@ -15,10 +15,23 @@ export function dispatchUnreadQuotesUpdate(count?: number) {
 }
 
 /**
- * Mantém o contador de orçamentos por placa não lidos sincronizado em tempo real:
+ * Detecta se há algum modal de cadastro/edição aberto na tela
+ * para evitar atualizações enquanto o usuário preenche formulários.
+ */
+export function hasOpenAdminModal(): boolean {
+  if (typeof document === "undefined") return false;
+  return Boolean(
+    document.querySelector(
+      '[role="dialog"], [aria-modal="true"], .fixed.inset-0.z-50'
+    )
+  );
+}
+
+/**
+ * Mantém o contador de orçamentos por placa não lidos sincronizado silenciosamente:
  * - Consulta imediata ao montar
- * - Polling leve a cada 10 segundos (sem depender apenas de Realtime)
- * - Revalidação ao focar na aba do navegador
+ * - Polling leve a cada 30 segundos (apenas se aba visível e sem modal aberto)
+ * - Atualização imediata nos eventos visibilitychange e window.focus
  * - Supabase Realtime (INSERT/UPDATE em vehicle_quotes)
  * - Evento instantâneo ao clicar na aba Orçamentos por Placa
  */
@@ -35,6 +48,9 @@ export function useUnreadVehicleQuotesCount(
 
   const fetchLatestCount = useCallback(async () => {
     if (!tenantId || !enabled) return;
+    if (document.visibilityState !== "visible") return;
+    if (hasOpenAdminModal()) return;
+
     try {
       const res = await fetch(
         `/api/admin/quotes-unread-count?tenantId=${encodeURIComponent(tenantId)}`,
@@ -56,17 +72,23 @@ export function useUnreadVehicleQuotesCount(
     // 1. Consulta imediata ao montar/trocar de loja
     void fetchLatestCount();
 
-    // 2. Polling automático a cada 10 segundos
+    // 2. Polling silencioso a cada 30 segundos (apenas aba visível e sem modal aberto)
     const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !hasOpenAdminModal()) {
+        void fetchLatestCount();
+      }
+    }, 30000);
+
+    // 3. Atualização imediata ao voltar para a aba (visibilitychange + window.focus)
+    const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         void fetchLatestCount();
       }
-    }, 10000);
-
-    // 3. Revalida ao focar a aba do navegador
+    };
     const handleFocus = () => {
       void fetchLatestCount();
     };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("focus", handleFocus);
 
     // 4. Atualização imediata via evento customizado (ex: ao clicar em Orçamentos por Placa)
@@ -113,11 +135,12 @@ export function useUnreadVehicleQuotesCount(
         )
         .subscribe();
     } catch {
-      // Fallback garantido pelo polling de 10s + foco
+      // Fallback garantido pelo polling de 30s + visibilitychange/focus
     }
 
     return () => {
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener(QUOTES_UNREAD_EVENT, handleCustomEvent);
       if (channel) {

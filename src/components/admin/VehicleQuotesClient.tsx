@@ -213,6 +213,51 @@ export function VehicleQuotesClient({
   const [isCompletingWithCalc, setIsCompletingWithCalc] =
     useState<boolean>(false);
 
+  // Atualização silenciosa a cada 30s e ao voltar para a aba (pausada se algum modal estiver aberto)
+  const hasAnyModalOpen = Boolean(
+    isNewModalOpen || editingQuote || inspectingQuote || completingQuote
+  );
+
+  useEffect(() => {
+    const refreshQuotesSilently = async () => {
+      if (document.visibilityState !== "visible" || hasAnyModalOpen) return;
+      try {
+        const res = await fetch("/api/admin/vehicle-quotes", {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.quotes)) {
+          setQuotes(data.quotes as VehicleQuote[]);
+        }
+      } catch {
+        // Silencioso para nunca interromper o usuário
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void refreshQuotesSilently();
+    }, 30000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshQuotesSilently();
+      }
+    };
+    const handleFocus = () => {
+      void refreshQuotesSilently();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [hasAnyModalOpen]);
+
   // Modal Programar Revisão Preventiva Avulsa
   const [schedulingFromQuote, setSchedulingFromQuote] =
     useState<VehicleQuote | null>(null);
@@ -978,10 +1023,16 @@ export function VehicleQuotesClient({
       {/* Cabeçalho da Página */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
-            <CarFront className="h-6 w-6 text-blue-600" />
-            <span>Orçamentos Inteligentes & Operação da Oficina</span>
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
+              <CarFront className="h-6 w-6 text-blue-600" />
+              <span>Orçamentos Inteligentes & Operação da Oficina</span>
+            </h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Atualizado em tempo real • a cada 30s</span>
+            </span>
+          </div>
           <p className="text-sm text-slate-500 mt-0.5">
             Faça vistoria digital de entrada, anexe fotos de peças danificadas, envie link de aprovação online e calcule próximas revisões por KM.
           </p>
