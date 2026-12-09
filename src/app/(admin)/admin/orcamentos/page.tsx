@@ -48,7 +48,7 @@ export default async function AdminOrcamentosPage({
       .from("vehicle_quotes")
       .update({ is_read: true })
       .eq("tenant_id", tenantId)
-      .eq("is_read", false);
+      .or("is_read.is.false,is_read.is.null");
   } catch {}
 
   const [quotesRes, schedulesRes, inspectionsRes, tenantRes, profileRes] =

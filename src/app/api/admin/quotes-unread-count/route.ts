@@ -4,29 +4,34 @@ import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const { data: tenantCtx, error: authError } = await getAuthenticatedTenant();
     if (authError || !tenantCtx?.tenantId) {
       return NextResponse.json({ count: 0 }, { status: 401 });
     }
 
-    const supabase = createAdminClient();
-    const tenantId = tenantCtx.tenantId;
+    const { searchParams } = new URL(request.url);
+    const requestedTenantId = searchParams.get("tenantId")?.trim() || "";
+    const tenantId =
+      tenantCtx.isSuperAdmin && requestedTenantId
+        ? requestedTenantId
+        : tenantCtx.tenantId;
 
-    // 1. Tenta contar orçamentos não lidos e pendentes (is_read = false AND status = 'pending')
+    const supabase = createAdminClient();
+
+    // Conta exatamente em vehicle_quotes pelo tenant_id onde is_read é false OU null
     const { count, error } = await supabase
       .from("vehicle_quotes")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
-      .eq("is_read", false)
-      .eq("status", "pending");
+      .or("is_read.is.false,is_read.is.null");
 
     if (!error) {
       return NextResponse.json({ count: count || 0 }, { status: 200 });
     }
 
-    // 2. Fallback gracioso caso a coluna is_read ainda não tenha sido migrada
+    // Fallback gracioso caso a coluna is_read ainda não tenha sido migrada no banco
     if (error.code === "42703" || error.code === "PGRST204") {
       const fallback = await supabase
         .from("vehicle_quotes")
@@ -40,8 +45,10 @@ export async function GET() {
       );
     }
 
+    console.warn("[/api/admin/quotes-unread-count] Aviso:", error.message);
     return NextResponse.json({ count: 0 }, { status: 200 });
-  } catch {
+  } catch (err) {
+    console.warn("[/api/admin/quotes-unread-count] Exceção:", err);
     return NextResponse.json({ count: 0 }, { status: 200 });
   }
 }

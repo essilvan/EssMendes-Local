@@ -126,8 +126,7 @@ export default async function AdminLayout({
         .from("vehicle_quotes")
         .select("id", { count: "exact", head: true })
         .eq("tenant_id", tenantContext.tenantId)
-        .eq("is_read", false)
-        .eq("status", "pending");
+        .or("is_read.is.false,is_read.is.null");
 
       if (!unreadRes.error) {
         initialUnreadQuotesCount = unreadRes.count || 0;

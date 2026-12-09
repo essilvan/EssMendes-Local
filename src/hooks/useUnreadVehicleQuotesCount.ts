@@ -15,8 +15,12 @@ export function dispatchUnreadQuotesUpdate(count?: number) {
 }
 
 /**
- * Mantém o contador de orçamentos por placa não lidos sincronizado em tempo real
- * via Supabase Realtime (INSERT/UPDATE em vehicle_quotes) + revalidação ao focar janela.
+ * Mantém o contador de orçamentos por placa não lidos sincronizado em tempo real:
+ * - Consulta imediata ao montar
+ * - Polling leve a cada 10 segundos (sem depender apenas de Realtime)
+ * - Revalidação ao focar na aba do navegador
+ * - Supabase Realtime (INSERT/UPDATE em vehicle_quotes)
+ * - Evento instantâneo ao clicar na aba Orçamentos por Placa
  */
 export function useUnreadVehicleQuotesCount(
   tenantId?: string | null,
@@ -32,29 +36,40 @@ export function useUnreadVehicleQuotesCount(
   const fetchLatestCount = useCallback(async () => {
     if (!tenantId || !enabled) return;
     try {
-      const res = await fetch("/api/admin/quotes-unread-count", {
-        cache: "no-store",
-      });
+      const res = await fetch(
+        `/api/admin/quotes-unread-count?tenantId=${encodeURIComponent(tenantId)}`,
+        { cache: "no-store" }
+      );
       if (!res.ok) return;
       const data = await res.json();
       if (typeof data?.count === "number") {
         setCount(data.count);
       }
     } catch {
-      // Silencioso para não poluir console em desconexões momentâneas
+      // Silencioso em falhas transitórias de rede
     }
   }, [tenantId, enabled]);
 
   useEffect(() => {
     if (!tenantId || !enabled) return;
 
-    // 1. Revalida ao focar a aba do navegador
+    // 1. Consulta imediata ao montar/trocar de loja
+    void fetchLatestCount();
+
+    // 2. Polling automático a cada 10 segundos
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchLatestCount();
+      }
+    }, 10000);
+
+    // 3. Revalida ao focar a aba do navegador
     const handleFocus = () => {
       void fetchLatestCount();
     };
     window.addEventListener("focus", handleFocus);
 
-    // 2. Atualização imediata via evento customizado (ex: ao clicar em Orçamentos por Placa)
+    // 4. Atualização imediata via evento customizado (ex: ao clicar em Orçamentos por Placa)
     const handleCustomEvent = (e: Event) => {
       const detail = (e as CustomEvent<{ count?: number }>).detail;
       if (typeof detail?.count === "number") {
@@ -65,7 +80,7 @@ export function useUnreadVehicleQuotesCount(
     };
     window.addEventListener(QUOTES_UNREAD_EVENT, handleCustomEvent);
 
-    // 3. Supabase Realtime escutando INSERT e UPDATE em vehicle_quotes para o tenant atual
+    // 5. Supabase Realtime escutando INSERT e UPDATE em vehicle_quotes para o tenant atual
     let channel: ReturnType<ReturnType<typeof createClient>["channel"]> | null =
       null;
     try {
@@ -98,10 +113,11 @@ export function useUnreadVehicleQuotesCount(
         )
         .subscribe();
     } catch {
-      // Fallback garantido pelo listener de foco caso Realtime não esteja habilitado
+      // Fallback garantido pelo polling de 10s + foco
     }
 
     return () => {
+      window.clearInterval(intervalId);
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener(QUOTES_UNREAD_EVENT, handleCustomEvent);
       if (channel) {

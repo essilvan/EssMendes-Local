@@ -921,7 +921,7 @@ export async function markAllVehicleQuotesReadAction(): Promise<ActionResult> {
       .from("vehicle_quotes")
       .update({ is_read: true })
       .eq("tenant_id", tenantCtx.tenantId)
-      .eq("is_read", false);
+      .or("is_read.is.false,is_read.is.null");
 
     if (error && error.code !== "42703" && error.code !== "PGRST204") {
       console.warn("[markAllVehicleQuotesReadAction] Aviso:", error.message);
