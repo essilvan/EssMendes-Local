@@ -42,6 +42,15 @@ export default async function AdminOrcamentosPage({
   const tenantId = tenantData.tenantId;
   const supabase = createAdminClient();
 
+  // Ao abrir a aba Orçamentos por Placa, marca automaticamente os novos orçamentos como lidos (is_read = true)
+  try {
+    await supabase
+      .from("vehicle_quotes")
+      .update({ is_read: true })
+      .eq("tenant_id", tenantId)
+      .eq("is_read", false);
+  } catch {}
+
   const [quotesRes, schedulesRes, inspectionsRes, tenantRes, profileRes] =
     await Promise.all([
       supabase

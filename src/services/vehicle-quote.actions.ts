@@ -139,6 +139,7 @@ export async function createPublicVehicleQuoteAction(
       complaint: input.complaint.trim(),
       category_tags: categoryTags,
       status: "pending",
+      is_read: false,
       labor_cost: 0,
       parts_cost: 0,
       total_cost: 0,
@@ -154,9 +155,13 @@ export async function createPublicVehicleQuoteAction(
     if (dbError || !data) {
       try {
         const adminSupabase = createAdminClient();
+        const insertPayload =
+          dbError?.code === "PGRST204" || dbError?.code === "42703"
+            ? (({ is_read: _omit, ...rest }) => rest)(payload)
+            : payload;
         const adminRes = await adminSupabase
           .from("vehicle_quotes")
-          .insert(payload)
+          .insert(insertPayload)
           .select("*")
           .single();
         data = adminRes.data;
@@ -897,6 +902,69 @@ export async function deleteMaintenanceScheduleAction(
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro inesperado.";
     console.error("[deleteMaintenanceScheduleAction] Exceção:", err);
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * Marca todos os orçamentos por placa não lidos do tenant ativo como lidos (is_read = true).
+ */
+export async function markAllVehicleQuotesReadAction(): Promise<ActionResult> {
+  try {
+    const { data: tenantCtx, error: authError } = await getAuthenticatedTenant();
+    if (authError || !tenantCtx?.tenantId) {
+      return { success: false, error: authError || "Não autenticado." };
+    }
+
+    const adminSupabase = createAdminClient();
+    const { error } = await adminSupabase
+      .from("vehicle_quotes")
+      .update({ is_read: true })
+      .eq("tenant_id", tenantCtx.tenantId)
+      .eq("is_read", false);
+
+    if (error && error.code !== "42703" && error.code !== "PGRST204") {
+      console.warn("[markAllVehicleQuotesReadAction] Aviso:", error.message);
+      return { success: false, error: error.message };
+    }
+
+    revalidatePath("/admin", "layout");
+    revalidatePath("/admin/orcamentos");
+    return { success: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Erro ao marcar como lido.";
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * Marca um orçamento específico como lido (is_read = true).
+ */
+export async function markVehicleQuoteReadAction(
+  quoteId: string
+): Promise<ActionResult> {
+  try {
+    const { data: tenantCtx, error: authError } = await getAuthenticatedTenant();
+    if (authError || !tenantCtx?.tenantId) {
+      return { success: false, error: authError || "Não autenticado." };
+    }
+
+    const adminSupabase = createAdminClient();
+    const { error } = await adminSupabase
+      .from("vehicle_quotes")
+      .update({ is_read: true })
+      .eq("id", quoteId)
+      .eq("tenant_id", tenantCtx.tenantId);
+
+    if (error && error.code !== "42703" && error.code !== "PGRST204") {
+      return { success: false, error: error.message };
+    }
+
+    revalidatePath("/admin", "layout");
+    revalidatePath("/admin/orcamentos");
+    return { success: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Erro ao marcar como lido.";
     return { success: false, error: msg };
   }
 }

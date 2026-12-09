@@ -1,4 +1,6 @@
 import { getAuthenticatedTenant, resolveTenantNiche } from "@/lib/supabase/tenant";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isAutomotiveTenantNiche } from "@/components/admin/admin-navigation";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { AdminMobileNav } from "@/components/admin/AdminMobileNav";
 import { AdminPermissionNotice } from "@/components/admin/AdminPermissionNotice";
@@ -115,6 +117,34 @@ export default async function AdminLayout({
     (tenant?.subscription_status === "overdue" || tenant?.setup_fee_paid === false);
   const isAssinaturaPage = currentPath.includes("/admin/assinatura");
 
+  // Contagem inicial server-side de orçamentos por placa não lidos/pendentes (apenas nicho automotivo)
+  let initialUnreadQuotesCount = 0;
+  if (tenantContext.tenantId && isAutomotiveTenantNiche(tenantNiche)) {
+    try {
+      const adminDb = createAdminClient();
+      const unreadRes = await adminDb
+        .from("vehicle_quotes")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantContext.tenantId)
+        .eq("is_read", false)
+        .eq("status", "pending");
+
+      if (!unreadRes.error) {
+        initialUnreadQuotesCount = unreadRes.count || 0;
+      } else if (
+        unreadRes.error.code === "42703" ||
+        unreadRes.error.code === "PGRST204"
+      ) {
+        const fallbackRes = await adminDb
+          .from("vehicle_quotes")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", tenantContext.tenantId)
+          .eq("status", "pending");
+        initialUnreadQuotesCount = fallbackRes.count || 0;
+      }
+    } catch {}
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       {/* Barra Superior Discreta do Super Admin */}
@@ -175,6 +205,7 @@ export default async function AdminLayout({
         {/* Sidebar Fixa Desktop */}
         <div className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-40">
           <AdminSidebar
+            tenantId={tenantContext.tenantId}
             companyName={companyName}
             companySlug={companySlug}
             userEmail={user.email || ""}
@@ -183,6 +214,7 @@ export default async function AdminLayout({
             userRole={userRole}
             tenantNiche={tenantNiche}
             permissions={permissions}
+            initialUnreadQuotesCount={initialUnreadQuotesCount}
           />
         </div>
 
@@ -190,6 +222,7 @@ export default async function AdminLayout({
         <div className="flex flex-1 flex-col md:pl-64">
           {/* Topbar e Gaveta Lateral Mobile (Drawer) */}
           <AdminMobileNav
+            tenantId={tenantContext.tenantId}
             companyName={companyName}
             companySlug={companySlug}
             userEmail={user.email || ""}
@@ -198,6 +231,7 @@ export default async function AdminLayout({
             userRole={userRole}
             tenantNiche={tenantNiche}
             permissions={permissions}
+            initialUnreadQuotesCount={initialUnreadQuotesCount}
           />
 
           {/* Conteúdo das Páginas */}

@@ -25,8 +25,14 @@ import {
   isRestaurantTenantNiche,
   type AdminNavSection,
 } from "./admin-navigation";
+import {
+  useUnreadVehicleQuotesCount,
+  dispatchUnreadQuotesUpdate,
+} from "@/hooks/useUnreadVehicleQuotesCount";
+import { markAllVehicleQuotesReadAction } from "@/services/vehicle-quote.actions";
 
 export interface AdminSidebarProps {
+  tenantId?: string;
   companyName: string;
   companySlug: string;
   userEmail: string;
@@ -35,9 +41,11 @@ export interface AdminSidebarProps {
   userRole?: string | null;
   tenantNiche?: string | null;
   permissions?: TenantPermissions | null;
+  initialUnreadQuotesCount?: number;
 }
 
 export function AdminSidebar({
+  tenantId,
   companyName,
   companySlug,
   userEmail,
@@ -46,6 +54,7 @@ export function AdminSidebar({
   userRole = "tenant_owner",
   tenantNiche = "general",
   permissions,
+  initialUnreadQuotesCount = 0,
 }: AdminSidebarProps) {
   const pathname = usePathname();
   const [copied, setCopied] = React.useState(false);
@@ -54,6 +63,19 @@ export function AdminSidebar({
   const effectiveSuperAdmin = isSuperAdmin || userRole === "super_admin";
   const isAutomotive = isAutomotiveTenantNiche(tenantNiche);
   const isRestaurant = tenantNiche === "restaurant" || isRestaurantTenantNiche(tenantNiche);
+  const unreadQuotesCount = useUnreadVehicleQuotesCount(
+    tenantId,
+    isAutomotive,
+    initialUnreadQuotesCount
+  );
+
+  // Zera o badge automaticamente ao entrar na tela de Orçamentos por Placa
+  React.useEffect(() => {
+    if (isAutomotive && pathname.startsWith("/admin/orcamentos") && unreadQuotesCount > 0) {
+      dispatchUnreadQuotesUpdate(0);
+      void markAllVehicleQuotesReadAction();
+    }
+  }, [isAutomotive, pathname, unreadQuotesCount]);
 
   const copyToClipboard = async (url: string) => {
     try {
@@ -179,14 +201,22 @@ export function AdminSidebar({
               {section.items.map((item) => {
                 const Icon = item.icon;
                 const active = isNavItemActive(pathname, item);
+                const showQuotesBadge =
+                  item.key === "vehicle_quotes" && unreadQuotesCount > 0;
                 return (
                   <Link
-                    key={item.key}
+                    key={`${item.key}-${item.href}`}
                     href={item.href}
                     target={item.external ? "_blank" : undefined}
                     rel={item.external ? "noopener noreferrer" : undefined}
+                    onClick={() => {
+                      if (item.key === "vehicle_quotes" && unreadQuotesCount > 0) {
+                        dispatchUnreadQuotesUpdate(0);
+                        void markAllVehicleQuotesReadAction();
+                      }
+                    }}
                     className={cn(
-                      "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition",
+                      "flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition",
                       active
                         ? "bg-teal-700 text-white shadow-sm"
                         : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -201,9 +231,13 @@ export function AdminSidebar({
                       />
                       <span className="truncate">{item.name}</span>
                     </span>
-                    {item.external && (
+                    {showQuotesBadge ? (
+                      <span className="bg-red-600 text-white text-xs font-bold rounded-full px-2 py-0.5 leading-none shrink-0 shadow-xs">
+                        {unreadQuotesCount}
+                      </span>
+                    ) : item.external ? (
                       <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
-                    )}
+                    ) : null}
                   </Link>
                 );
               })}

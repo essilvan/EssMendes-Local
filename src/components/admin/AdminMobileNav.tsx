@@ -25,8 +25,14 @@ import {
   isAutomotiveTenantNiche,
   type AdminNavSection,
 } from "./admin-navigation";
+import {
+  useUnreadVehicleQuotesCount,
+  dispatchUnreadQuotesUpdate,
+} from "@/hooks/useUnreadVehicleQuotesCount";
+import { markAllVehicleQuotesReadAction } from "@/services/vehicle-quote.actions";
 
 interface AdminMobileNavProps {
+  tenantId?: string;
   companyName: string;
   companySlug: string;
   userEmail: string;
@@ -35,9 +41,11 @@ interface AdminMobileNavProps {
   userRole?: string | null;
   tenantNiche?: string | null;
   permissions?: TenantPermissions | null;
+  initialUnreadQuotesCount?: number;
 }
 
 export function AdminMobileNav({
+  tenantId,
   companyName,
   companySlug,
   userEmail,
@@ -46,10 +54,17 @@ export function AdminMobileNav({
   userRole = "tenant_owner",
   tenantNiche = "general",
   permissions,
+  initialUnreadQuotesCount = 0,
 }: AdminMobileNavProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const pathname = usePathname();
+  const isAutomotive = isAutomotiveTenantNiche(tenantNiche);
+  const unreadQuotesCount = useUnreadVehicleQuotesCount(
+    tenantId,
+    isAutomotive,
+    initialUnreadQuotesCount
+  );
 
   useEffect(() => {
     setIsOpen(false);
@@ -75,7 +90,6 @@ export function AdminMobileNav({
 
   const tenantSiteUrl = getTenantPublicUrl(companySlug);
   const effectiveSuperAdmin = isSuperAdmin || userRole === "super_admin";
-  const isAutomotive = isAutomotiveTenantNiche(tenantNiche);
 
   const copyToClipboard = async (url: string) => {
     try {
@@ -234,15 +248,26 @@ export function AdminMobileNav({
                     {section.items.map((item) => {
                       const Icon = item.icon;
                       const active = isNavItemActive(pathname, item);
+                      const showQuotesBadge =
+                        item.key === "vehicle_quotes" && unreadQuotesCount > 0;
                       return (
                         <Link
-                          key={item.key}
+                          key={`${item.key}-${item.href}`}
                           href={item.href}
                           target={item.external ? "_blank" : undefined}
                           rel={item.external ? "noopener noreferrer" : undefined}
-                          onClick={() => setIsOpen(false)}
+                          onClick={() => {
+                            if (
+                              item.key === "vehicle_quotes" &&
+                              unreadQuotesCount > 0
+                            ) {
+                              dispatchUnreadQuotesUpdate(0);
+                              void markAllVehicleQuotesReadAction();
+                            }
+                            setIsOpen(false);
+                          }}
                           className={cn(
-                            "flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition",
+                            "flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition",
                             active
                               ? "bg-teal-700 text-white shadow-sm"
                               : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -257,9 +282,13 @@ export function AdminMobileNav({
                             />
                             <span className="truncate">{item.name}</span>
                           </span>
-                          {item.external && (
+                          {showQuotesBadge ? (
+                            <span className="bg-red-600 text-white text-xs font-bold rounded-full px-2 py-0.5 leading-none shrink-0 shadow-xs">
+                              {unreadQuotesCount}
+                            </span>
+                          ) : item.external ? (
                             <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
-                          )}
+                          ) : null}
                         </Link>
                       );
                     })}
