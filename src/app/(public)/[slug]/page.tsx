@@ -29,6 +29,8 @@ async function resolveTenantSlug(slugParam: string): Promise<string> {
       const host = rawHost.toLowerCase().split(":")[0];
       if (host.endsWith(".localhost")) {
         cleanSlug = host.replace(".localhost", "").trim();
+      } else if (host.endsWith(".oficinatec.com.br")) {
+        cleanSlug = host.replace(".oficinatec.com.br", "").trim();
       } else if (host.endsWith(".essmendes.com.br")) {
         cleanSlug = host.replace(".essmendes.com.br", "").trim();
       }
@@ -107,8 +109,7 @@ export async function generateMetadata({
       : `Agende seu horário com ${displayName}`);
 
   const postTags: string[] = rawPosts.flatMap((p) => p.tags || []);
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.essmendes.com.br";
-  const canonicalUrl = `${baseUrl}/${tenant.slug}`;
+  const canonicalUrl = `https://${tenant.slug}.oficinatec.com.br`;
 
   // Trata fotos do local para Open Graph
   let ogImage = tenant.cover_image_url || profile?.cover_image_url || profile?.logo_url || null;
@@ -504,8 +505,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
       }
     : null;
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://local.essmendes.com.br";
-  const canonicalUrl = `${baseUrl}/${tenant.slug}`;
+  const canonicalUrl = `https://${tenant.slug}.oficinatec.com.br`;
   const cleanPhone = profile?.phone_whatsapp || profile?.phone ? sanitizePhoneNumber(profile.phone_whatsapp || profile.phone) : null;
 /**
  * Detecta dinamicamente a subclasse mais precisa de LocalBusiness do Schema.org
@@ -789,8 +789,8 @@ function detectLocalBusinessSchemaType(
       },
       {
         "@type": "WebSite",
-        "@id": `${baseUrl}/#website`,
-        url: baseUrl,
+        "@id": `${canonicalUrl}/#website`,
+        url: canonicalUrl,
         name: "EssMendes Local",
       },
       ...articleJsonLdList,

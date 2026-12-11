@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { ProfileForm } from "@/components/admin/ProfileForm";
 import { StorePerformanceAndRankingPanel } from "@/components/admin/StorePerformanceAndRankingPanel";
+import { TenantSlugEditor } from "@/components/admin/TenantSlugEditor";
 import { buildDefaultRankingKeyword } from "@/utils/ranking-keyword";
 import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
 import {
@@ -302,6 +303,14 @@ export default async function ConfiguracoesPage() {
           }
           initialRankings={initialRankings}
           rankingsTableMissing={rankingsTableMissing}
+        />
+      )}
+
+      {/* Editor Rápido do Endereço da Vitrine (Slug em oficinatec.com.br) */}
+      {safeTenant.id && (
+        <TenantSlugEditor
+          tenantId={safeTenant.id}
+          initialSlug={initialData.slug}
         />
       )}
 

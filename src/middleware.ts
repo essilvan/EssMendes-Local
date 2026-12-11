@@ -5,9 +5,10 @@ import { createServerClient } from "@supabase/ssr";
  * Middleware do EssMendes Local:
  * 1. Protege rotas administrativas (/admin e /super-admin) com autenticação Supabase
  * 2. Faz o roteamento transparente de subdomínios multi-tenant:
+ *    - matrix-auto-center.oficinatec.com.br -> /[slug]
  *    - oficina-do-joao.essmendes.com.br -> /[slug]
  *    - oficina-do-joao.localhost:3000 -> /[slug]
- * 3. Preserva domínio principal, preview no Vercel e rotas do sistema (/fatura, /orcamento)
+ * 3. Preserva domínios raiz, preview no Vercel e rotas do sistema (/fatura, /orcamento)
  */
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -97,6 +98,9 @@ export async function middleware(request: NextRequest) {
 
   // 4. Verificação de Domínio Raiz / Aplicação Principal
   const isRootDomain =
+    hostWithoutPort === "oficinatec.com.br" ||
+    hostWithoutPort === "www.oficinatec.com.br" ||
+    hostWithoutPort === "app.oficinatec.com.br" ||
     hostWithoutPort === "essmendes.com.br" ||
     hostWithoutPort === "www.essmendes.com.br" ||
     hostWithoutPort === "local.essmendes.com.br" ||
@@ -109,15 +113,19 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 5. Extração do subdomínio (slug do cliente)
+  // 5. Extração do subdomínio (slug do cliente) em *.oficinatec.com.br, *.essmendes.com.br e *.localhost
   let slug = "";
   if (hostWithoutPort.endsWith(".localhost")) {
     slug = hostWithoutPort.replace(".localhost", "");
+  } else if (hostWithoutPort.endsWith(".oficinatec.com.br")) {
+    slug = hostWithoutPort.replace(".oficinatec.com.br", "");
   } else if (hostWithoutPort.endsWith(".essmendes.com.br")) {
     slug = hostWithoutPort.replace(".essmendes.com.br", "");
   } else {
-    let currentHost = hostname.replace(/:\d+$/, "");
-    if (currentHost.includes(".essmendes.com.br")) {
+    const currentHost = hostname.replace(/:\d+$/, "");
+    if (currentHost.includes(".oficinatec.com.br")) {
+      slug = currentHost.replace(".oficinatec.com.br", "");
+    } else if (currentHost.includes(".essmendes.com.br")) {
       slug = currentHost.replace(".essmendes.com.br", "");
     }
   }

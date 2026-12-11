@@ -1,10 +1,11 @@
 import type { MetadataRoute } from 'next';
 import { createClient } from '@/lib/supabase/server';
+import { getTenantPublicUrl } from '@/utils/tenant-url';
 
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://app.essmendes.com.br';
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://oficinatec.com.br';
 
   try {
     const supabase = await createClient();
@@ -20,7 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const tenantEntries: MetadataRoute.Sitemap = (tenants || [])
       .filter((t) => Boolean(t.slug))
       .map((t) => ({
-        url: `${baseUrl}/${t.slug}`,
+        url: getTenantPublicUrl(t.slug),
         lastModified: t.updated_at ? new Date(t.updated_at) : new Date(t.created_at || Date.now()),
         changeFrequency: 'weekly',
         priority: 0.8,

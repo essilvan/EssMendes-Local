@@ -359,7 +359,7 @@ export function ProspectingManagerClient({
 
   const handleCopyQuickReply = async (lead: ProspectingLead) => {
     const demoUrl = lead.demo_slug
-      ? `https://${lead.demo_slug}.essmendes.com.br`
+      ? `https://${lead.demo_slug}.oficinatec.com.br`
       : "https://app.essmendes.com.br";
     const nicheKey: ProspectingNicheKey =
       (lead.detected_niche as ProspectingNicheKey) ||
@@ -539,7 +539,7 @@ export function ProspectingManagerClient({
       const stKey = lead.status || "new";
       const region = lead.region || inferRegionFromAddress(lead.address);
       const demoUrl = lead.demo_slug
-        ? `https://${lead.demo_slug}.essmendes.com.br`
+        ? `https://${lead.demo_slug}.oficinatec.com.br`
         : "";
       return [
         escapeCsv(lead.business_name),
@@ -785,7 +785,7 @@ export function ProspectingManagerClient({
                   const stKey = lead.status || "new";
                   const stMeta = STATUS_META[stKey] || STATUS_META.new;
                   const demoUrl = lead.demo_slug
-                    ? `https://${lead.demo_slug}.essmendes.com.br`
+                    ? `https://${lead.demo_slug}.oficinatec.com.br`
                     : null;
                   const nicheKey: ProspectingNicheKey =
                     (lead.detected_niche as ProspectingNicheKey) ||

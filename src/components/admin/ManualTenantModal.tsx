@@ -229,7 +229,7 @@ export function ManualTenantModal({
             </div>
             <div className="flex items-center rounded-xl border border-slate-300 bg-slate-50 overflow-hidden focus-within:border-emerald-600 focus-within:ring-1 focus-within:ring-emerald-600">
               <span className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 border-r border-slate-200 select-none">
-                app.essmendes.com.br/
+                https://
               </span>
               <input
                 id="manual-slug"
@@ -240,6 +240,9 @@ export function ManualTenantModal({
                 disabled={isCreating}
                 className="flex-1 bg-white px-3 py-2.5 text-xs font-mono font-semibold text-slate-900 placeholder-slate-400 focus:outline-none"
               />
+              <span className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 border-l border-slate-200 select-none">
+                .oficinatec.com.br
+              </span>
             </div>
           </div>
 

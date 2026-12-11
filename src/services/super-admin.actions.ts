@@ -570,11 +570,11 @@ export async function createTenantAction(
       editorialSummary = `Bem-vindo à ${companyName}! Atendimento dedicado, confiança e produtos/serviços de alto padrão ${locationLabel}.`;
     }
 
-    // 3. Criação do Tenant com slug único (respeitando slug editado manualmente quando fornecido)
+    // 3. Criação do Tenant com slug limpo (só adiciona sufixo -2, -3... se já estiver ocupado; nunca -1)
     const preferredSlugSource = input.customSlug?.trim() || companyName;
     const baseSlug = slugify(preferredSlugSource) || "empresa-local";
     let finalSlug = baseSlug;
-    let counter = 1;
+    let counter = 2;
 
     while (true) {
       const { data: existingSlug } = await db
@@ -952,6 +952,168 @@ export async function syncTenantGoogleHoursAction(
     return {
       success: false,
       error: err.message || "Erro inesperado ao sincronizar horários do Google.",
+    };
+  }
+}
+
+const RESERVED_SLUGS = new Set([
+  "www",
+  "app",
+  "admin",
+  "super-admin",
+  "local",
+  "api",
+  "login",
+  "register",
+  "fatura",
+  "orcamento",
+  "diagnostico",
+  "sitemap",
+]);
+
+/**
+ * Verifica disponibilidade de um slug de vitrine (ignorando a própria loja atual).
+ */
+export async function checkSlugAvailabilityAction(
+  rawSlug: string,
+  currentTenantId?: string
+): Promise<{
+  available: boolean;
+  normalizedSlug: string;
+  error?: string;
+}> {
+  try {
+    const normalizedSlug = slugify(rawSlug || "");
+    if (!normalizedSlug || normalizedSlug.length < 3) {
+      return {
+        available: false,
+        normalizedSlug,
+        error: "O endereço deve ter pelo menos 3 caracteres (letras, números ou hífen).",
+      };
+    }
+
+    if (RESERVED_SLUGS.has(normalizedSlug)) {
+      return {
+        available: false,
+        normalizedSlug,
+        error: "Este endereço é reservado pelo sistema.",
+      };
+    }
+
+    const db = createAdminClient();
+    let query = db
+      .from("tenants")
+      .select("id")
+      .eq("slug", normalizedSlug);
+
+    if (currentTenantId) {
+      query = query.neq("id", currentTenantId);
+    }
+
+    const { data: existing } = await query.maybeSingle();
+
+    if (existing) {
+      return {
+        available: false,
+        normalizedSlug,
+        error: "Este endereço já está em uso por outra loja.",
+      };
+    }
+
+    return { available: true, normalizedSlug };
+  } catch (err) {
+    return {
+      available: false,
+      normalizedSlug: slugify(rawSlug || ""),
+      error:
+        err instanceof Error
+          ? err.message
+          : "Erro ao verificar disponibilidade.",
+    };
+  }
+}
+
+/**
+ * Atualiza o slug (endereço público https://[slug].oficinatec.com.br) de uma loja
+ * com validação de permissão (dono da loja ou Super Admin) e disponibilidade.
+ */
+export async function updateTenantSlugAction(input: {
+  tenantId?: string;
+  newSlug: string;
+}): Promise<{
+  success: boolean;
+  slug?: string;
+  error?: string;
+}> {
+  try {
+    const { data: tenantCtx, error: authError } = await getAuthenticatedTenant();
+    if (authError || !tenantCtx?.tenantId) {
+      return {
+        success: false,
+        error: authError || "Sessão expirada. Faça login novamente.",
+      };
+    }
+
+    const targetTenantId =
+      tenantCtx.isSuperAdmin && input.tenantId
+        ? input.tenantId
+        : tenantCtx.tenantId;
+
+    const availability = await checkSlugAvailabilityAction(
+      input.newSlug,
+      targetTenantId
+    );
+    if (!availability.available) {
+      return {
+        success: false,
+        error: availability.error || "Endereço indisponível.",
+      };
+    }
+
+    const db = createAdminClient();
+    const { data: currentRow } = await db
+      .from("tenants")
+      .select("slug")
+      .eq("id", targetTenantId)
+      .maybeSingle();
+
+    const oldSlug = currentRow?.slug || "";
+
+    const { error: updateErr } = await db
+      .from("tenants")
+      .update({
+        slug: availability.normalizedSlug,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", targetTenantId);
+
+    if (updateErr) {
+      return {
+        success: false,
+        error: `Erro ao salvar endereço: ${updateErr.message}`,
+      };
+    }
+
+    revalidatePath("/super-admin");
+    revalidatePath("/admin", "layout");
+    revalidatePath("/admin/configuracoes");
+    revalidatePath("/admin/perfil");
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/sitemap.xml");
+    if (oldSlug) revalidatePath(`/${oldSlug}`);
+    revalidatePath(`/${availability.normalizedSlug}`);
+
+    return {
+      success: true,
+      slug: availability.normalizedSlug,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Erro inesperado ao atualizar endereço da vitrine.",
     };
   }
 }

@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     }
 
     const demoUrl = lead.demo_slug
-      ? `https://${lead.demo_slug}.essmendes.com.br`
+      ? `https://${lead.demo_slug}.oficinatec.com.br`
       : `https://app.essmendes.com.br`;
 
     const niche: ProspectingNicheKey =

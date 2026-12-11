@@ -430,7 +430,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       demoSlug: finalSlug,
-      demoUrl: `https://${finalSlug}.essmendes.com.br`,
+      demoUrl: `https://${finalSlug}.oficinatec.com.br`,
       niche: nicheConfig.key,
       nicheLabel: nicheConfig.label,
       coverImageUrl,

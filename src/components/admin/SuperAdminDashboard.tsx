@@ -13,6 +13,7 @@ import type { SuperAdminTenantItem, TenantPermissions, PlatformPixSettings } fro
 import { PlatformPixSettingsCard } from "@/components/admin/PlatformPixSettingsCard";
 import { NewTenantModal } from "@/components/admin/NewTenantModal";
 import { ManualTenantModal } from "@/components/admin/ManualTenantModal";
+import { TenantSlugEditor } from "@/components/admin/TenantSlugEditor";
 import { TenantAccessModal } from "@/components/admin/TenantAccessModal";
 import { TenantDeleteModal } from "@/components/admin/TenantDeleteModal";
 import { TenantPermissionsModal } from "@/components/admin/TenantPermissionsModal";
@@ -48,6 +49,7 @@ import {
   Shield,
   Wrench,
   Clock,
+  Pencil,
 } from "lucide-react";
 import { getTenantPublicUrl, getTenantDisplayDomain } from "@/utils/tenant-url";
 
@@ -86,6 +88,7 @@ export function SuperAdminDashboard({
   const [billingModalTenant, setBillingModalTenant] = useState<SuperAdminTenantItem | null>(null);
   const [deleteModalTenant, setDeleteModalTenant] = useState<SuperAdminTenantItem | null>(null);
   const [permissionsModalTenant, setPermissionsModalTenant] = useState<SuperAdminTenantItem | null>(null);
+  const [slugModalTenant, setSlugModalTenant] = useState<SuperAdminTenantItem | null>(null);
   const [isDeletingTenant, setIsDeletingTenant] = useState(false);
   const [feedbackNotification, setFeedbackNotification] = useState<{
     type: "success" | "error";
@@ -600,7 +603,7 @@ export function SuperAdminDashboard({
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/60 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100 hover:border-teal-300 transition shadow-2xs max-w-[210px]"
-                            title={`Abrir https://${t.slug}.essmendes.com.br`}
+                            title={`Abrir https://${t.slug}.oficinatec.com.br`}
                           >
                             <Globe className="h-3.5 w-3.5 text-teal-600 shrink-0" />
                             <span className="font-mono text-[11px] truncate">
@@ -620,6 +623,15 @@ export function SuperAdminDashboard({
                             ) : (
                               <Copy className="h-3.5 w-3.5" />
                             )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setSlugModalTenant(t)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-teal-50 hover:text-teal-700 hover:border-teal-300 transition shadow-2xs cursor-pointer"
+                            title="Editar Endereço da Vitrine (Slug)"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </td>
@@ -852,6 +864,53 @@ export function SuperAdminDashboard({
         isOpen={isManualModalOpen}
         onClose={() => setIsManualModalOpen(false)}
       />
+
+      {/* Modal: Editar Endereço da Vitrine (Slug em oficinatec.com.br) */}
+      {slugModalTenant && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
+          onClick={() => setSlugModalTenant(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Editar Endereço da Vitrine (Slug)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {slugModalTenant.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSlugModalTenant(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <TenantSlugEditor
+              tenantId={slugModalTenant.id}
+              initialSlug={slugModalTenant.slug}
+              compact
+              onSaved={(newSlug) => {
+                setTenants((prev) =>
+                  prev.map((item) =>
+                    item.id === slugModalTenant.id
+                      ? { ...item, slug: newSlug }
+                      : item
+                  )
+                );
+                setTimeout(() => setSlugModalTenant(null), 900);
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Modal: 🛡️ Gestão de Super Administradores */}
       <SuperAdminUsersModal

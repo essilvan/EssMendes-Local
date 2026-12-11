@@ -40,7 +40,7 @@ export function DashboardShowcaseButton({ slug }: DashboardShowcaseButtonProps) 
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-teal-50 transition"
-        title={`Abrir vitrine: https://${slug}.essmendes.com.br`}
+        title={`Abrir vitrine: https://${slug}.oficinatec.com.br`}
       >
         <Globe className="h-4 w-4 text-teal-700 shrink-0" />
         <span className="font-mono text-xs">{getTenantDisplayDomain(slug)}</span>
