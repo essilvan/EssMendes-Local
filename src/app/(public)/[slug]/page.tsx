@@ -260,7 +260,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
       .select("*")
       .eq("tenant_id", tenant.id)
       .order("created_at", { ascending: false })
-      .limit(6),
+      .limit(24),
     supabase
       .from("tenant_products")
       .select("*")
@@ -405,6 +405,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
     .filter(
       (p: any) =>
         p.is_active !== false &&
+        p.show_on_site !== false &&
         p.is_published !== false &&
         (p.status === undefined || p.status === null || p.status === "published")
     )
@@ -426,6 +427,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
       meta_description: p.meta_description || null,
       slug: p.slug || null,
       is_active: p.is_active ?? p.is_published ?? true,
+      show_on_site: p.show_on_site !== false,
       published_at: p.published_at || p.created_at,
       created_at: p.created_at,
       updated_at: p.updated_at,

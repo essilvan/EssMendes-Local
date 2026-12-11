@@ -41,6 +41,7 @@ export function PublicPostsSection({
     (p: any) =>
       p &&
       p.is_active !== false &&
+      p.show_on_site !== false &&
       (p.status === undefined || p.status === null || p.status === "published")
   );
 

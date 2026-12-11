@@ -3,8 +3,9 @@
 import React, { useState, useRef, useTransition } from "react";
 import {
   createPostAction,
+  updatePostAction,
   deletePostAction,
-  togglePostStatusAction,
+  togglePostShowOnSiteAction,
 } from "@/services/post.actions";
 import {
   generateLocalSeoPost,
@@ -12,6 +13,7 @@ import {
   uploadPostCoverPhotoAction,
 } from "@/services/ai-post.actions";
 import { createClient } from "@/lib/supabase/client";
+import { getTenantPublicUrl } from "@/utils/tenant-url";
 import type { TenantPost } from "@/types";
 import {
   Newspaper,
@@ -34,6 +36,10 @@ import {
   Tag,
   Globe,
   Search,
+  Copy,
+  Check,
+  Download,
+  Pencil,
 } from "lucide-react";
 
 interface PostsManagerProps {
@@ -41,6 +47,104 @@ interface PostsManagerProps {
   slug: string;
   tenantNiche?: string;
   tenantId?: string;
+  tenantName?: string;
+  tenantRegion?: string;
+}
+
+const GMB_MAX_CHARS = 1400;
+
+/**
+ * Formata uma publicação no padrão ideal de "Atualização" do Google Meu Negócio (máx. 1.400 caracteres).
+ */
+function formatPostForGmb(params: {
+  title: string;
+  content: string;
+  ctaLabel?: string | null;
+  slug: string;
+  tenantName?: string;
+  tenantRegion?: string;
+}): string {
+  const cleanTitle = (params.title || "").trim();
+  const cleanContent = (params.content || "").trim();
+  const publicUrl = getTenantPublicUrl(params.slug);
+  const businessName = (params.tenantName || "").trim();
+  const region = (params.tenantRegion || "").trim();
+  const ctaText = (params.ctaLabel || "Saiba mais e fale conosco").trim();
+
+  const header = cleanTitle ? `🔥 ${cleanTitle.toUpperCase()}` : "";
+
+  const regionLine =
+    businessName && region
+      ? `📍 ${businessName} — Atendimento em ${region}`
+      : region
+      ? `📍 Atendimento em ${region}`
+      : businessName
+      ? `📍 ${businessName}`
+      : "";
+
+  const alreadyMentionsRegion =
+    region &&
+    cleanContent.toLowerCase().includes(region.split(",")[0].trim().toLowerCase());
+
+  const footerParts = [
+    !alreadyMentionsRegion && regionLine ? regionLine : "",
+    `👉 ${ctaText}:\n${publicUrl}`,
+  ].filter(Boolean);
+
+  const footer = footerParts.join("\n\n");
+  const fixedBlocks = [header, footer].filter(Boolean).join("\n\n");
+
+  const availableForBody = GMB_MAX_CHARS - fixedBlocks.length - (header ? 2 : 0);
+
+  let body = cleanContent;
+  if (availableForBody <= 0) {
+    return fixedBlocks.slice(0, GMB_MAX_CHARS);
+  }
+
+  if (body.length > availableForBody) {
+    const sliced = body.slice(0, Math.max(0, availableForBody - 3)).trimEnd();
+    const lastSpace = sliced.lastIndexOf(" ");
+    body = `${lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced}...`;
+  }
+
+  const fullText = [header, body, footer].filter(Boolean).join("\n\n");
+  return fullText.length > GMB_MAX_CHARS
+    ? fullText.slice(0, GMB_MAX_CHARS)
+    : fullText;
+}
+
+/**
+ * Baixa a imagem do post diretamente (ou abre em nova aba se houver bloqueio de CORS).
+ */
+async function downloadPostImage(imageUrl: string, title?: string) {
+  const safeName = (title || "post-google-meu-negocio")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50);
+
+  try {
+    const res = await fetch(imageUrl, { mode: "cors" });
+    if (!res.ok) throw new Error("fetch failed");
+    const blob = await res.blob();
+    const ext = blob.type.includes("png")
+      ? "png"
+      : blob.type.includes("webp")
+      ? "webp"
+      : "jpg";
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = `${safeName || "post-gmb"}.${ext}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+  } catch {
+    window.open(imageUrl, "_blank", "noopener,noreferrer");
+  }
 }
 
 /**
@@ -112,6 +216,8 @@ export function PostsManager({
   slug,
   tenantNiche = "general",
   tenantId,
+  tenantName = "",
+  tenantRegion = "",
 }: PostsManagerProps) {
   const normNiche = `${tenantNiche || "general"} ${slug || ""}`.toLowerCase();
   const isTowing =
@@ -170,6 +276,7 @@ export function PostsManager({
 
   const [posts, setPosts] = useState<TenantPost[]>(initialPosts);
   const [isAdding, setIsAdding] = useState(false);
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
 
   // Form states
   const [title, setTitle] = useState("");
@@ -182,6 +289,10 @@ export function PostsManager({
   );
   const [ctaLabel, setCtaLabel] = useState(defaultCtaLabel);
   const [ctaUrl, setCtaUrl] = useState(defaultCtaUrl);
+  const [showOnSite, setShowOnSite] = useState(true);
+
+  const [copiedGmbKey, setCopiedGmbKey] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -479,6 +590,75 @@ export function PostsManager({
     if (galleryInputRef.current) galleryInputRef.current.value = "";
   };
 
+  const resetForm = () => {
+    setEditingPostId(null);
+    setTitle("");
+    setContent("");
+    setImageUrl("");
+    setTags("");
+    setMetaDescription("");
+    setCtaType(defaultCtaType);
+    setCtaLabel(defaultCtaLabel);
+    setCtaUrl(defaultCtaUrl);
+    setShowOnSite(true);
+    setImageError(null);
+  };
+
+  const handleStartEdit = (post: TenantPost) => {
+    setEditingPostId(post.id);
+    setTitle(post.title || "");
+    setContent(post.content || "");
+    setImageUrl(post.image_url || "");
+    setTags(Array.isArray(post.tags) ? post.tags.join(", ") : "");
+    setMetaDescription(post.meta_description || "");
+    setCtaType((post.cta_type as "booking" | "whatsapp" | "link") || defaultCtaType);
+    setCtaLabel(post.cta_label || defaultCtaLabel);
+    setCtaUrl(post.cta_url || defaultCtaUrl);
+    setShowOnSite(
+      typeof post.show_on_site === "boolean"
+        ? post.show_on_site
+        : post.is_active !== false
+    );
+    setFeedback(null);
+    setImageError(null);
+    setIsAdding(true);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const handleCopyForGmb = async (
+    key: string,
+    payload: { title: string; content: string; ctaLabel?: string | null }
+  ) => {
+    const formatted = formatPostForGmb({
+      title: payload.title,
+      content: payload.content,
+      ctaLabel: payload.ctaLabel,
+      slug,
+      tenantName,
+      tenantRegion,
+    });
+
+    try {
+      await navigator.clipboard.writeText(formatted);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = formatted;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+
+    setCopiedGmbKey(key);
+    setTimeout(() => {
+      setCopiedGmbKey((prev) => (prev === key ? null : prev));
+    }, 3000);
+  };
+
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isPending || isGeneratingAi) return;
@@ -493,6 +673,7 @@ export function PostsManager({
     formData.set("ctaType", ctaType);
     formData.set("ctaLabel", ctaLabel);
     formData.set("ctaUrl", ctaUrl);
+    formData.set("showOnSite", showOnSite ? "true" : "false");
 
     const parsedTags = tags
       ? tags
@@ -502,41 +683,70 @@ export function PostsManager({
       : [];
 
     startTransition(async () => {
+      if (editingPostId) {
+        const res = await updatePostAction(editingPostId, formData);
+        if (res.error) {
+          setFeedback({ type: "error", message: res.error });
+        } else {
+          setFeedback({
+            type: "success",
+            message: res.message || "Publicação atualizada com sucesso!",
+          });
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === editingPostId
+                ? res.post || {
+                    ...p,
+                    title,
+                    content,
+                    image_url: imageUrl || null,
+                    tags: parsedTags,
+                    meta_description: metaDescription || null,
+                    cta_type: ctaType,
+                    cta_label: ctaLabel,
+                    cta_url: ctaUrl || null,
+                    is_active: true,
+                    show_on_site: showOnSite,
+                    updated_at: new Date().toISOString(),
+                  }
+                : p
+            )
+          );
+          resetForm();
+          setIsAdding(false);
+        }
+        return;
+      }
+
       const res = await createPostAction({}, formData);
       if (res.error) {
         setFeedback({ type: "error", message: res.error });
       } else {
         setFeedback({
           type: "success",
-          message: "Publicação cadastrada e estruturada para indexação no Google!",
+          message:
+            res.message ||
+            "Publicação cadastrada e estruturada para indexação no Google!",
         });
-        setPosts([
-          {
-            id: String(Date.now()),
-            tenant_id: "",
-            title,
-            content,
-            image_url: imageUrl || null,
-            tags: parsedTags,
-            meta_description: metaDescription || null,
-            cta_type: ctaType,
-            cta_label: ctaLabel,
-            cta_url: ctaUrl || null,
-            is_active: true,
-            published_at: new Date().toISOString(),
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-          ...posts,
-        ]);
-        setTitle("");
-        setContent("");
-        setImageUrl("");
-        setTags("");
-        setMetaDescription("");
-        setCtaType(defaultCtaType);
-        setCtaLabel(defaultCtaLabel);
-        setCtaUrl(defaultCtaUrl);
+        const createdPost: TenantPost = res.post || {
+          id: String(Date.now()),
+          tenant_id: tenantId || "",
+          title,
+          content,
+          image_url: imageUrl || null,
+          tags: parsedTags,
+          meta_description: metaDescription || null,
+          cta_type: ctaType,
+          cta_label: ctaLabel,
+          cta_url: ctaUrl || null,
+          is_active: true,
+          show_on_site: showOnSite,
+          published_at: new Date().toISOString(),
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        setPosts((prev) => [createdPost, ...prev]);
+        resetForm();
         setIsAdding(false);
       }
     });
@@ -551,7 +761,7 @@ export function PostsManager({
       if (res.error) {
         setFeedback({ type: "error", message: res.error });
       } else {
-        setPosts(posts.filter((p) => p.id !== id));
+        setPosts((prev) => prev.filter((p) => p.id !== id));
         setFeedback({
           type: "success",
           message: "Publicação excluída com sucesso.",
@@ -561,18 +771,46 @@ export function PostsManager({
     });
   };
 
-  const handleToggle = (id: string, currentStatus: boolean) => {
+  const isPostVisibleOnSite = (post: TenantPost) =>
+    typeof post.show_on_site === "boolean"
+      ? post.show_on_site && post.is_active !== false
+      : post.is_active !== false;
+
+  const handleToggle = (post: TenantPost) => {
+    const currentVisible = isPostVisibleOnSite(post);
+    setTogglingId(post.id);
     startTransition(async () => {
-      const res = await togglePostStatusAction(id, currentStatus);
+      const res = await togglePostShowOnSiteAction(post.id, currentVisible);
       if (res.error) {
         setFeedback({ type: "error", message: res.error });
       } else {
-        setPosts(
-          posts.map((p) => (p.id === id ? { ...p, is_active: !currentStatus } : p))
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === post.id
+              ? { ...p, show_on_site: !currentVisible, is_active: true }
+              : p
+          )
         );
+        if (res.message) {
+          setFeedback({ type: "success", message: res.message });
+        }
       }
+      setTogglingId(null);
     });
   };
+
+  const visibleOnSiteCount = posts.filter((p) => isPostVisibleOnSite(p)).length;
+  const formGmbPreviewText =
+    title.trim() || content.trim()
+      ? formatPostForGmb({
+          title,
+          content,
+          ctaLabel,
+          slug,
+          tenantName,
+          tenantRegion,
+        })
+      : "";
 
   const formatDate = (isoString: string) => {
     const d = new Date(isoString);
@@ -624,7 +862,15 @@ export function PostsManager({
 
           <button
             type="button"
-            onClick={() => setIsAdding(!isAdding)}
+            onClick={() => {
+              if (isAdding) {
+                resetForm();
+                setIsAdding(false);
+              } else {
+                resetForm();
+                setIsAdding(true);
+              }
+            }}
             className="inline-flex items-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-teal-900 transition"
           >
             <Plus className="h-4 w-4" />
@@ -1072,13 +1318,17 @@ export function PostsManager({
           <div className="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <span>Publicação Otimizada para SEO Local</span>
+                <span>
+                  {editingPostId
+                    ? "Editar Publicação & SEO Local"
+                    : "Publicação Otimizada para SEO Local"}
+                </span>
                 <span className="text-[10px] font-extrabold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full">
                   Schema.org JSON-LD
                 </span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Esta novidade aparecerá na vitrine pública e nos snippets indexados no Google.
+                Escolha se o post aparece na vitrine do site ou fica apenas no painel para copiar no Google Meu Negócio.
               </p>
             </div>
 
@@ -1422,12 +1672,118 @@ export function PostsManager({
                 />
               </div>
             )}
+            {/* Controle de Visibilidade na Vitrine (show_on_site) */}
+            <div className="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  {showOnSite ? (
+                    <Eye className="h-4 w-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <EyeOff className="h-4 w-4 text-amber-600 shrink-0" />
+                  )}
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                    Exibir na Vitrine
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      showOnSite
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {showOnSite ? "Ativo no Site" : "Oculto (Apenas Google)"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {showOnSite
+                    ? 'Aparece automaticamente na seção "Blog & Conteúdo Especializado" da vitrine pública e no painel.'
+                    : "Fica salvo apenas neste painel para copiar e publicar no Google Meu Negócio (não aparece no site)."}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showOnSite}
+                onClick={() => setShowOnSite((prev) => !prev)}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-1 ${
+                  showOnSite ? "bg-emerald-600" : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                    showOnSite ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Bloco de Exportação Rápida para o Google Meu Negócio (GMB) */}
+            {(title.trim() || content.trim()) && (
+              <div className="sm:col-span-2 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-blue-950 flex items-center gap-1.5">
+                      <Globe className="h-3.5 w-3.5 text-blue-600" />
+                      <span>Exportar para o Google Meu Negócio (Atualização)</span>
+                    </h4>
+                    <p className="text-[11px] text-blue-800/80 mt-0.5">
+                      Texto formatado automaticamente no padrão do Google Business Profile com região, CTA e link oficial da vitrine ({formGmbPreviewText.length}/{GMB_MAX_CHARS} caracteres).
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyForGmb("form", {
+                          title,
+                          content,
+                          ctaLabel,
+                        })
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition cursor-pointer ${
+                        copiedGmbKey === "form"
+                          ? "bg-emerald-600 text-white"
+                          : "bg-blue-600 hover:bg-blue-700 text-white"
+                      }`}
+                    >
+                      {copiedGmbKey === "form" ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Copiado para colar no Google!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copiar para Google Meu Negócio</span>
+                        </>
+                      )}
+                    </button>
+
+                    {imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => downloadPostImage(imageUrl, title)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-blue-300 bg-white hover:bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800 transition cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Baixar Imagem do Post</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setIsAdding(false)}
+              onClick={() => {
+                resetForm();
+                setIsAdding(false);
+              }}
               className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
             >
               Cancelar
@@ -1441,12 +1797,12 @@ export function PostsManager({
               {isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Postando no site & SEO...</span>
+                  <span>{editingPostId ? "Salvando alterações..." : "Salvando publicação..."}</span>
                 </>
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
-                  <span>Postar Agora</span>
+                  <span>{editingPostId ? "Salvar Alterações" : "Postar Agora"}</span>
                 </>
               )}
             </button>
@@ -1456,12 +1812,12 @@ export function PostsManager({
 
       {/* Lista de Publicações */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <h3 className="text-base font-bold text-slate-900">
-            Publicações Ativas ({posts.length})
+            Publicações ({posts.length})
           </h3>
           <span className="text-xs text-slate-500 font-medium">
-            Exibidas na vitrine pública e indexadas no Google
+            {visibleOnSiteCount} na vitrine pública • {posts.length - visibleOnSiteCount} somente para Google Meu Negócio
           </span>
         </div>
 
@@ -1494,103 +1850,179 @@ export function PostsManager({
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {posts.map((post) => (
-              <div
-                key={post.id}
-                className={`rounded-2xl border flex flex-col justify-between overflow-hidden transition shadow-2xs ${
-                  post.is_active
-                    ? "border-slate-200 bg-white"
-                    : "border-slate-200 bg-slate-50 opacity-60"
-                }`}
-              >
-                {/* Imagem do Post se houver */}
-                {post.image_url && (
-                  <div className="relative aspect-16/9 w-full bg-slate-100 overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={post.image_url}
-                      alt={post.title}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                )}
+            {posts.map((post) => {
+              const visibleOnSite = isPostVisibleOnSite(post);
+              const isCopied = copiedGmbKey === post.id;
+              const isToggling = togglingId === post.id;
 
-                <div className="p-4 space-y-2.5 flex-1 flex flex-col justify-between">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-[10px] text-slate-400">
-                      <span>{formatDate(post.published_at)}</span>
-                      <span
-                        className={`font-bold px-2 py-0.5 rounded-full ${
-                          post.is_active
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-200 text-slate-600"
-                        }`}
-                      >
-                        {post.is_active ? "Ativo" : "Oculto"}
-                      </span>
+              return (
+                <div
+                  key={post.id}
+                  className={`rounded-2xl border flex flex-col justify-between overflow-hidden transition shadow-2xs ${
+                    visibleOnSite
+                      ? "border-slate-200 bg-white"
+                      : "border-amber-200/80 bg-amber-50/20"
+                  }`}
+                >
+                  {/* Imagem do Post se houver */}
+                  {post.image_url && (
+                    <div className="relative aspect-16/9 w-full bg-slate-100 overflow-hidden">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={post.image_url}
+                        alt={post.title}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  )}
+
+                  <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                        <span>{formatDate(post.published_at)}</span>
+
+                        {/* Switch rápido de 1 clique: Exibir na Vitrine */}
+                        <button
+                          type="button"
+                          onClick={() => handleToggle(post)}
+                          disabled={isToggling}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold transition cursor-pointer disabled:opacity-60 ${
+                            visibleOnSite
+                              ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                              : "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                          }`}
+                          title={
+                            visibleOnSite
+                              ? "Clique para ocultar do site (manter só para Google Meu Negócio)"
+                              : "Clique para exibir na vitrine pública"
+                          }
+                        >
+                          {isToggling ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : visibleOnSite ? (
+                            <Eye className="h-3 w-3" />
+                          ) : (
+                            <EyeOff className="h-3 w-3" />
+                          )}
+                          <span>
+                            {visibleOnSite ? "Exibir na Vitrine: Ativo" : "Oculto (Só Google)"}
+                          </span>
+                        </button>
+                      </div>
+
+                      <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug">
+                        {post.title}
+                      </h4>
+
+                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                        {post.content}
+                      </p>
+
+                      {/* Tags de SEO */}
+                      {post.tags && post.tags.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 pt-1">
+                          {post.tags.map((tag, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+                            >
+                              <Tag className="h-2.5 w-2.5 text-slate-400" />
+                              <span>{tag}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 leading-snug">
-                      {post.title}
-                    </h4>
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                      {/* Ações de Exportação para Google Meu Negócio */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyForGmb(post.id, {
+                              title: post.title,
+                              content: post.content,
+                              ctaLabel: post.cta_label,
+                            })
+                          }
+                          className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-bold transition cursor-pointer ${
+                            isCopied
+                              ? "bg-emerald-600 text-white"
+                              : "bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200"
+                          }`}
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">Copiado para colar no Google!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">Copiar para Google Meu Negócio</span>
+                            </>
+                          )}
+                        </button>
 
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                      {post.content}
-                    </p>
-
-                    {/* Tags de SEO */}
-                    {post.tags && post.tags.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1 pt-1">
-                        {post.tags.map((tag, idx) => (
-                          <span
-                            key={idx}
-                            className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+                        {post.image_url && (
+                          <button
+                            type="button"
+                            onClick={() => downloadPostImage(post.image_url!, post.title)}
+                            className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 px-2.5 py-2 text-[11px] font-bold text-slate-700 transition cursor-pointer"
+                            title="Baixar imagem do post para subir no Google Meu Negócio"
                           >
-                            <Tag className="h-2.5 w-2.5 text-slate-400" />
-                            <span>{tag}</span>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Footer do Card com CTA e Ações */}
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg">
-                      {post.cta_type === "whatsapp" && <MessageCircle className="h-3 w-3 text-emerald-600" />}
-                      {post.cta_type === "booking" && <Calendar className="h-3 w-3 text-teal-600" />}
-                      {post.cta_type === "link" && <ExternalLink className="h-3 w-3 text-slate-500" />}
-                      <span>{post.cta_label || "Ação"}</span>
-                    </span>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleToggle(post.id, post.is_active)}
-                        className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition"
-                        title={post.is_active ? "Ocultar da vitrine" : "Exibir na vitrine"}
-                      >
-                        {post.is_active ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(post.id)}
-                        disabled={deletingId === post.id}
-                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition"
-                        title="Excluir post"
-                      >
-                        {deletingId === post.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin text-red-600" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
+                            <Download className="h-3.5 w-3.5 shrink-0" />
+                            <span>Baixar Imagem</span>
+                          </button>
                         )}
-                      </button>
+                      </div>
+
+                      {/* Footer do Card com CTA, Editar e Excluir */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg truncate">
+                          {post.cta_type === "whatsapp" && (
+                            <MessageCircle className="h-3 w-3 text-emerald-600 shrink-0" />
+                          )}
+                          {post.cta_type === "booking" && (
+                            <Calendar className="h-3 w-3 text-teal-600 shrink-0" />
+                          )}
+                          {post.cta_type === "link" && (
+                            <ExternalLink className="h-3 w-3 text-slate-500 shrink-0" />
+                          )}
+                          <span className="truncate">{post.cta_label || "Ação"}</span>
+                        </span>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEdit(post)}
+                            className="p-1.5 text-slate-400 hover:text-indigo-700 rounded-lg hover:bg-indigo-50 transition cursor-pointer"
+                            title="Editar publicação"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(post.id)}
+                            disabled={deletingId === post.id}
+                            className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
+                            title="Excluir post"
+                          >
+                            {deletingId === post.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-red-600" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

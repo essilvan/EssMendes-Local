@@ -219,6 +219,7 @@ export interface TenantPost {
   meta_description?: string | null;
   slug?: string | null;
   is_active: boolean;
+  show_on_site?: boolean;
   is_published?: boolean;
   published_at: string;
   created_at: string;

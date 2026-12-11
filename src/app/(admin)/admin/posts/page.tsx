@@ -30,20 +30,49 @@ export default async function AdminPostsPage() {
 
     const supabase = await createClient();
 
-    // Busca publicações do tenant com tratamento defensivo
-    const { data: rawPosts, error: postsDbError } = await supabase
-      .from("tenant_posts")
-      .select("*")
-      .eq("tenant_id", tenantContext.tenantId)
-      .order("published_at", { ascending: false });
+    // Busca publicações e perfil do tenant (para nome e região na exportação GMB)
+    const [{ data: rawPosts, error: postsDbError }, { data: profileData }] =
+      await Promise.all([
+        supabase
+          .from("tenant_posts")
+          .select("*")
+          .eq("tenant_id", tenantContext.tenantId)
+          .order("published_at", { ascending: false }),
+        supabase
+          .from("tenant_profiles")
+          .select("name, address")
+          .eq("tenant_id", tenantContext.tenantId)
+          .maybeSingle(),
+      ]);
 
     if (postsDbError) {
       console.warn("[AdminPostsPage] Aviso ao buscar posts do tenant:", postsDbError);
     }
 
-    const posts = (rawPosts || []) as TenantPost[];
+    const posts = (rawPosts || []).map((p: any) => ({
+      ...p,
+      show_on_site:
+        typeof p.show_on_site === "boolean"
+          ? p.show_on_site
+          : p.is_active !== false,
+    })) as TenantPost[];
     const slug = tenantContext.tenant?.slug || "meu-negocio";
     const tenantNiche = resolveTenantNiche(tenantContext.tenant);
+    const tenantName =
+      profileData?.name || tenantContext.tenant?.name || "Nosso Estabelecimento";
+    const rawAddress = (profileData?.address || "").trim();
+    const tenantRegion = rawAddress
+      ? rawAddress
+          .split(",")
+          .map((part: string) => part.trim())
+          .filter(
+            (part: string) =>
+              part.length > 2 &&
+              !/^(lj|loja|qd|quadra|lote|lt|sala|bl|bloco|nº|cep|\d)/i.test(part)
+          )
+          .slice(-2)
+          .join(", ") || rawAddress
+      : "Brasília - DF";
 
     return (
       <PostsManager
@@ -51,6 +80,8 @@ export default async function AdminPostsPage() {
         slug={slug}
         tenantNiche={tenantNiche}
         tenantId={tenantContext.tenantId}
+        tenantName={tenantName}
+        tenantRegion={tenantRegion}
       />
     );
   } catch (err: any) {
