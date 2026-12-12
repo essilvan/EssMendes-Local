@@ -6,7 +6,7 @@ import {
 import { generateContentWithGemini, extractValidJson } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 15;
+export const maxDuration = 45;
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -51,13 +51,15 @@ export async function POST(request: Request) {
         generatePostCoverImageAction({
           title: body.title,
           content: body.content,
+          tags: body.tags,
           niche: body.niche,
           excludeImageUrls: body.excludeImageUrls,
+          variationNonce: body.variationNonce,
         }),
-        14500
+        42000
       );
       return NextResponse.json(imgResult, {
-        status: imgResult.success ? 200 : 500,
+        status: imgResult.success ? 200 : 400,
       });
     }
 

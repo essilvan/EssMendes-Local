@@ -1584,14 +1584,248 @@ FORMATO EXATO DO JSON:
  * Server Action: Gera uma imagem ilustrativa com IA condizente com a descrição exata do novo post,
  * utilizando semente randômica e verificando o histórico de posts para NUNCA repetir foto.
  */
+const VISUAL_PROMPT_NEGATIVE_RULES =
+  "realistic editorial commercial photography, sharp focus, natural bright lighting, horizontal 16:9 aspect ratio, single cohesive photograph, no text, no letters, no words, no numbers, no watermarks, no distorted logos, no collages, no split-screen, no artificial montages";
+
+/**
+ * Fallback determinístico em inglês que extrai o objeto/cena exata do artigo
+ * quando a chamada de texto da LLM demorar ou falhar.
+ */
+function buildFallbackVisualPrompt(params: {
+  title: string;
+  content: string;
+  tags: string;
+  niche: string;
+  chosenAngle: string;
+}): string {
+  const combined = `${params.title} ${params.content} ${params.tags}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (
+    combined.includes("freio") ||
+    combined.includes("pastilha") ||
+    combined.includes("disco") ||
+    combined.includes("pinça") ||
+    combined.includes("pinca")
+  ) {
+    return `Close-up realistic editorial photograph of an automotive mechanic inspecting a worn ventilated brake rotor disc and brake pads mounted on a car wheel hub inside a clean modern auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
+    combined.includes("embreagem") ||
+    combined.includes("plato") ||
+    combined.includes("pedal duro") ||
+    combined.includes("cambio") ||
+    combined.includes("transmissao")
+  ) {
+    return `Close-up realistic editorial photograph of an automotive clutch kit with pressure plate, friction disc, and release bearing being inspected by a mechanic next to a car transmission gearbox on a clean workbench, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
+    combined.includes("oleo") ||
+    combined.includes("lubrificante") ||
+    combined.includes("filtro")
+  ) {
+    return `Close-up realistic editorial photograph of golden synthetic motor oil being poured smoothly into a clean car engine filler cap with a brand-new oil filter beside it in a bright modern workshop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
+    combined.includes("suspensao") ||
+    combined.includes("amortecedor") ||
+    combined.includes("mola") ||
+    combined.includes("bandeja") ||
+    combined.includes("pivo")
+  ) {
+    return `Close-up realistic editorial photograph of a mechanic inspecting a car shock absorber strut, coil spring, and suspension control arm on a hydraulic vehicle lift in a bright modern auto center, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
+    combined.includes("correia") ||
+    combined.includes("dentada") ||
+    combined.includes("tensor") ||
+    combined.includes("polia")
+  ) {
+    return `Close-up realistic editorial photograph of an automotive mechanic inspecting a car engine timing belt, tensioner pulleys, and camshaft gears with precision tools in a clean bright repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
+    combined.includes("alinhamento") ||
+    combined.includes("balanceamento") ||
+    combined.includes("pneu") ||
+    combined.includes("geometria")
+  ) {
+    return `Realistic editorial photograph of a modern 3D laser wheel alignment sensor mounted on a car alloy wheel and tire on an alignment rack in a clean high-tech auto center, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
+    combined.includes("bateria") ||
+    combined.includes("alternador") ||
+    combined.includes("eletrica") ||
+    combined.includes("scanner") ||
+    combined.includes("injecao")
+  ) {
+    return `Close-up realistic editorial photograph of an automotive technician using a digital diagnostic scanner and multimeter connected to a car engine bay and battery terminals in a bright modern workshop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
+    combined.includes("ar-condicionado") ||
+    combined.includes("ar condicionado") ||
+    combined.includes("higienizacao") ||
+    combined.includes("cabine")
+  ) {
+    return `Realistic editorial photograph of an automotive technician checking car air conditioning vents with a digital thermometer and replacing a clean cabin air filter inside a modern car interior, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
+    combined.includes("arrefecimento") ||
+    combined.includes("radiador") ||
+    combined.includes("superaquecimento") ||
+    combined.includes("aditivo")
+  ) {
+    return `Close-up realistic editorial photograph of a mechanic inspecting a car radiator coolant reservoir and cooling hoses under an open car hood with bright workshop lighting, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (params.niche === "towing") {
+    return `Realistic editorial photograph of a modern flatbed tow truck safely loading a passenger car on a city avenue during daylight, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (params.niche === "car_dealership") {
+    return `Realistic editorial photograph of a polished modern pre-owned SUV parked in a bright contemporary automotive showroom, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (params.niche === "restaurant") {
+    return `Close-up appetizing editorial food photography of freshly grilled Brazilian meat platter and cold draft beer on a warm wooden restaurant table, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (params.niche === "petshop") {
+    return `Warm bright editorial photograph of a happy healthy dog receiving gentle grooming care from a professional veterinarian or groomer in a clean modern pet clinic, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  return `Realistic editorial commercial photograph directly illustrating "${params.title || "professional local service"}" for a ${params.niche} business, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+}
+
+/**
+ * Visual Prompt Builder: traduz Título + Conteúdo (500 chars) + Palavras-chave + Nicho
+ * para um prompt fotográfico detalhado em inglês usando Gemini LLM.
+ */
+async function buildFaithfulVisualPromptWithGemini(params: {
+  title: string;
+  content: string;
+  tags: string;
+  niche: string;
+  chosenAngle: string;
+  variationNonce: string;
+}): Promise<string> {
+  const fallback = buildFallbackVisualPrompt(params);
+  const contentSnippet = params.content.slice(0, 500);
+
+  const builderInstruction = `You are an expert commercial photography art director.
+Convert the following Portuguese blog post into ONE single, hyper-specific English photographic prompt for an AI image generator.
+
+POST DATA:
+- Business Niche: ${params.niche}
+- Article Title: ${params.title || "(not provided)"}
+- Article Content (first 500 chars): ${contentSnippet || "(not provided)"}
+- SEO Keywords: ${params.tags || "(not provided)"}
+- Composition & Lighting Direction (variation ${params.variationNonce}): ${params.chosenAngle}
+
+STRICT RULES:
+1. Identify the EXACT central physical object, component, dish, product, or action mentioned in the title/content/keywords (for example: worn brake rotor disc and brake pads on a wheel hub; clutch kit pressure plate and friction disc; golden synthetic motor oil being poured into an engine; shock absorber and coil spring; specific dish or beverage; specific pet care procedure).
+2. NEVER describe a generic wide shot of a workshop, office, or empty building if the article is about a specific part, problem, or service. Put the exact subject front and center in sharp focus.
+3. Write ONLY the final English photography prompt (45 to 80 words), plain text, no quotes, no markdown, no explanations, no Portuguese words.
+4. Always describe realistic editorial photography in horizontal 16:9 framing with natural/bright lighting and NO text, NO letters, NO watermarks, NO logos, NO collages, NO split screens.`;
+
+  try {
+    const rawPrompt = await generateContentWithGemini(builderInstruction, {
+      responseMimeType: "text/plain",
+      temperature: 0.75,
+      maxOutputTokens: 220,
+      timeoutMs: 8500,
+    });
+
+    const cleaned = (rawPrompt || "")
+      .replace(/```[a-z]*\n?/gi, "")
+      .replace(/```/g, "")
+      .replace(/^["'\s]+|["'\s]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (cleaned.length >= 30) {
+      const hasNoTextRule = /no text/i.test(cleaned);
+      return hasNoTextRule
+        ? `${cleaned}, horizontal 16:9, no watermarks, no distorted logos, no collages`
+        : `${cleaned}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    }
+  } catch (err) {
+    console.warn(
+      "[buildFaithfulVisualPromptWithGemini] Usando fallback semântico em inglês:",
+      err
+    );
+  }
+
+  return fallback;
+}
+
+/**
+ * Faz upload de uma imagem gerada para o Supabase Storage com nome único e query de cache-busting.
+ */
+async function uploadGeneratedPostImageBuffer(params: {
+  buffer: Buffer;
+  contentType: string;
+  tenantId: string;
+  prefix: string;
+  randomToken: string;
+}): Promise<string | null> {
+  const adminSupabase = createAdminClient();
+  const timestamp = Date.now();
+  const ext = params.contentType.includes("png")
+    ? "png"
+    : params.contentType.includes("webp")
+    ? "webp"
+    : "jpg";
+  const filePath = `posts/${params.tenantId}-${params.prefix}-${timestamp}-${params.randomToken}.${ext}`;
+
+  const { error: upErr } = await adminSupabase.storage
+    .from("establishment-photos")
+    .upload(filePath, params.buffer, {
+      contentType: params.contentType,
+      cacheControl: "0",
+      upsert: true,
+    });
+
+  if (upErr) {
+    console.warn("[uploadGeneratedPostImageBuffer] Falha no upload:", upErr);
+    return null;
+  }
+
+  const { data: pubData } = adminSupabase.storage
+    .from("establishment-photos")
+    .getPublicUrl(filePath);
+
+  if (!pubData?.publicUrl) return null;
+
+  const sep = pubData.publicUrl.includes("?") ? "&" : "?";
+  return `${pubData.publicUrl}${sep}v=${timestamp}`;
+}
+
+/**
+ * Gera uma imagem de capa com IA 100% fiel ao tema específico do post
+ * (Título + Conteúdo + Palavras-chave + Nicho) via Gemini Visual Prompt Builder + Gerador de Imagem,
+ * com cache-busting garantido ao trocar imagem.
+ */
 export async function generatePostCoverImageAction(input?: {
   title?: string;
   content?: string;
+  tags?: string;
   niche?: string;
   excludeImageUrls?: string[];
+  variationNonce?: string | number;
 }): Promise<{
   success: boolean;
   imageUrl?: string;
+  visualPrompt?: string;
   error?: string;
 }> {
   try {
@@ -1604,10 +1838,164 @@ export async function generatePostCoverImageAction(input?: {
       };
     }
 
+    const postTitle = (input?.title || "").trim();
+    const postContent = (input?.content || "").trim().slice(0, 500);
+    const postTags = (input?.tags || "").trim();
+
+    if (!postTitle && !postContent) {
+      return {
+        success: false,
+        error:
+          "Preencha o título ou o conteúdo da publicação (ou gere o texto com IA) antes de gerar a imagem.",
+      };
+    }
+
     const tenantId = tenantContext.tenantId;
     const supabase = createAdminClient();
 
-    // 1. Consulta histórico de imagens já utilizadas e possíveis fotos reais do cardápio
+    const resolvedNiche =
+      input?.niche || resolveTenantNiche(tenantContext.tenant) || "general";
+    const bucketKey = resolveBucketKeyForNiche(
+      resolvedNiche,
+      tenantContext.tenant?.name
+    );
+
+    const randomSeed = Math.floor(Math.random() * 9000000) + 100000;
+    const randomToken = Math.random().toString(36).substring(2, 8);
+    const variationNonce = String(input?.variationNonce || Date.now());
+
+    const visualAngles = [
+      "macro close-up editorial shot focusing directly on the central subject, bright natural daylight, shallow depth of field",
+      "over-the-shoulder specialist hands-on action shot showing the exact component in sharp focus, crisp clean workshop lighting",
+      "45-degree commercial photography angle highlighting texture and precision details, bright modern studio-grade lighting",
+      "clean eye-level documentary close-up with rich natural contrast and authentic environment in soft background blur",
+    ];
+    const chosenAngle =
+      visualAngles[Math.floor(Math.random() * visualAngles.length)];
+
+    // 1. Tradução Semântica para Prompt Fotográfico Fiel em Inglês (Gemini Visual Prompt Builder)
+    const visualPrompt = await buildFaithfulVisualPromptWithGemini({
+      title: postTitle,
+      content: postContent,
+      tags: postTags,
+      niche: bucketKey,
+      chosenAngle,
+      variationNonce,
+    });
+
+    const apiKey = process.env.GEMINI_API_KEY;
+
+    // 2. Tentativa A: Gemini Imagen (imagen-3.0-generate-002 / imagen-4.0-generate-001)
+    if (apiKey) {
+      const imagenModels = [
+        "imagen-3.0-generate-002",
+        "imagen-4.0-generate-001",
+      ];
+      for (const imagenModel of imagenModels) {
+        const imagenController = new AbortController();
+        const imagenTimer = setTimeout(() => imagenController.abort(), 11000);
+        try {
+          const imagenRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${imagenModel}:predict?key=${apiKey}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: imagenController.signal,
+              body: JSON.stringify({
+                instances: [{ prompt: visualPrompt }],
+                parameters: {
+                  sampleCount: 1,
+                  seed: randomSeed,
+                  aspectRatio: "16:9",
+                  outputOptions: { mimeType: "image/jpeg" },
+                },
+              }),
+            }
+          );
+
+          if (imagenRes.ok) {
+            const imagenData = await imagenRes.json();
+            const b64 =
+              imagenData?.predictions?.[0]?.bytesBase64Encoded ||
+              imagenData?.predictions?.[0]?.bytesBase64;
+
+            if (b64) {
+              const buffer = Buffer.from(b64, "base64");
+              const uploadedUrl = await uploadGeneratedPostImageBuffer({
+                buffer,
+                contentType: "image/jpeg",
+                tenantId,
+                prefix: "ai-imagen",
+                randomToken,
+              });
+              if (uploadedUrl) {
+                clearTimeout(imagenTimer);
+                return {
+                  success: true,
+                  imageUrl: uploadedUrl,
+                  visualPrompt,
+                };
+              }
+            }
+          }
+        } catch (imgErr) {
+          console.warn(
+            `[generatePostCoverImageAction] ${imagenModel} indisponível:`,
+            imgErr
+          );
+        } finally {
+          clearTimeout(imagenTimer);
+        }
+      }
+    }
+
+    // 3. Tentativa B: Geração Fotográfica Direta via Flux (Pollinations) com o Prompt Fiel do Gemini
+    const fluxController = new AbortController();
+    const fluxTimer = setTimeout(() => fluxController.abort(), 19000);
+    try {
+      const encodedPrompt = encodeURIComponent(visualPrompt);
+      const fluxUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1280&height=720&nologo=true&enhance=false&model=flux&seed=${randomSeed}`;
+
+      const fluxRes = await fetch(fluxUrl, {
+        method: "GET",
+        signal: fluxController.signal,
+        headers: {
+          Accept: "image/jpeg,image/png,image/webp,*/*",
+        },
+      });
+
+      const contentType = fluxRes.headers.get("content-type") || "image/jpeg";
+      if (fluxRes.ok && contentType.startsWith("image/")) {
+        const arrayBuffer = await fluxRes.arrayBuffer();
+        if (arrayBuffer.byteLength > 8000) {
+          const buffer = Buffer.from(arrayBuffer);
+          const uploadedUrl = await uploadGeneratedPostImageBuffer({
+            buffer,
+            contentType,
+            tenantId,
+            prefix: "ai-flux",
+            randomToken,
+          });
+          if (uploadedUrl) {
+            clearTimeout(fluxTimer);
+            return {
+              success: true,
+              imageUrl: uploadedUrl,
+              visualPrompt,
+            };
+          }
+        }
+      }
+    } catch (fluxErr) {
+      console.warn(
+        "[generatePostCoverImageAction] Falha na geração Flux, ativando fallback curado:",
+        fluxErr
+      );
+    } finally {
+      clearTimeout(fluxTimer);
+    }
+
+    // 4. Fallback de Contingência: curadoria temática sem repetir imagens anteriores
     const [{ existingImages }, { data: menuPhotos }] = await Promise.all([
       fetchTenantRecentPostsHistory(
         supabase,
@@ -1623,100 +2011,15 @@ export async function generatePostCoverImageAction(input?: {
         .limit(20),
     ]);
 
-    const resolvedNiche =
-      input?.niche || resolveTenantNiche(tenantContext.tenant) || "general";
-    const bucketKey = resolveBucketKeyForNiche(
-      resolvedNiche,
-      tenantContext.tenant?.name
-    );
     const realMenuPhotos = (menuPhotos || [])
       .map((m: any) => m?.image_url)
       .filter((u: any) => typeof u === "string" && /^https?:\/\//i.test(u));
-    const postTitle = (input?.title || "").trim();
-    const postContent = (input?.content || "").trim();
-    const exactPostDescription = [postTitle, postContent]
+
+    const exactPostDescription = [postTitle, postContent, postTags]
       .filter(Boolean)
       .join(" — ")
-      .slice(0, 320);
+      .slice(0, 500);
 
-    const randomSeed = Math.floor(Math.random() * 1000000);
-    const randomToken = Math.random().toString(36).substring(2, 8);
-    const visualAngles = [
-      "close-up detailed shot, natural daylight",
-      "wide angle editorial perspective, warm studio lighting",
-      "dynamic action angle showing professional equipment in use",
-      "clean modern workspace environment, cinematic depth of field",
-    ];
-    const chosenAngle =
-      visualAngles[Math.floor(Math.random() * visualAngles.length)];
-
-    const apiKey = process.env.GEMINI_API_KEY;
-
-    // 2. Tenta gerar imagem exclusiva via Gemini Imagen 3 usando a descrição exata do post + semente randômica (timeout 6s)
-    if (apiKey) {
-      const imagenController = new AbortController();
-      const imagenTimer = setTimeout(() => imagenController.abort(), 6000);
-      try {
-        const subjectPrompt =
-          resolvedNiche === "automotive"
-            ? `Photorealistic automotive service photography illustrating: "${exactPostDescription || "preventive car maintenance"}". Style: ${chosenAngle}, modern clean mechanic workshop, 16:9 banner, no text, no watermarks, seed ${randomSeed}-${Date.now()}`
-            : `Photorealistic local business photography for ${resolvedNiche} illustrating: "${exactPostDescription || "professional service"}". Style: ${chosenAngle}, high-end commercial photography, 16:9 banner, no text, no watermarks, seed ${randomSeed}-${Date.now()}`;
-
-        const imagenRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${apiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: imagenController.signal,
-            body: JSON.stringify({
-              instances: [{ prompt: subjectPrompt }],
-              parameters: {
-                sampleCount: 1,
-                seed: randomSeed,
-                aspectRatio: "16:9",
-                outputOptions: { mimeType: "image/jpeg" },
-              },
-            }),
-          }
-        );
-
-        if (imagenRes.ok) {
-          const imagenData = await imagenRes.json();
-          const b64 =
-            imagenData?.predictions?.[0]?.bytesBase64Encoded ||
-            imagenData?.predictions?.[0]?.bytesBase64;
-
-          if (b64) {
-            const buffer = Buffer.from(b64, "base64");
-            const adminSupabase = createAdminClient();
-            const filePath = `posts/${tenantId}-imagen-${Date.now()}-${randomToken}.jpg`;
-
-            const { error: upErr } = await adminSupabase.storage
-              .from("establishment-photos")
-              .upload(filePath, buffer, {
-                contentType: "image/jpeg",
-                upsert: true,
-              });
-
-            if (!upErr) {
-              const { data: pubData } = adminSupabase.storage
-                .from("establishment-photos")
-                .getPublicUrl(filePath);
-              if (pubData?.publicUrl) {
-                clearTimeout(imagenTimer);
-                return { success: true, imageUrl: pubData.publicUrl };
-              }
-            }
-          }
-        }
-      } catch (imgErr) {
-        console.warn("[generatePostCoverImageAction] Fallback curado ativado:", imgErr);
-      } finally {
-        clearTimeout(imagenTimer);
-      }
-    }
-
-    // 3. Seleção inteligente baseada na descrição exata do post e garantindo que NÃO exista em existingImages
     const selectedCandidate = selectCuratedImageForNicheAndTitle(
       bucketKey,
       exactPostDescription || bucketKey,
@@ -1733,25 +2036,20 @@ export async function generatePostCoverImageAction(input?: {
       if (imgResponse.ok) {
         const arrayBuffer = await imgResponse.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
-        const adminSupabase = createAdminClient();
-        // Inclui o ID da foto no nome do arquivo salvo no bucket para que futuras verificações saibam qual imagem base foi usada
-        const filePath = `posts/${tenantId}-${selectedCandidate.id}-${Date.now()}-${randomToken}.jpg`;
-
-        const { error: upErr } = await adminSupabase.storage
-          .from("establishment-photos")
-          .upload(filePath, buffer, {
-            contentType: "image/jpeg",
-            upsert: true,
-          });
-
-        if (!upErr) {
-          const { data: pubData } = adminSupabase.storage
-            .from("establishment-photos")
-            .getPublicUrl(filePath);
-          if (pubData?.publicUrl) {
-            clearTimeout(dlTimer);
-            return { success: true, imageUrl: pubData.publicUrl };
-          }
+        const uploadedUrl = await uploadGeneratedPostImageBuffer({
+          buffer,
+          contentType: "image/jpeg",
+          tenantId,
+          prefix: selectedCandidate.id,
+          randomToken,
+        });
+        if (uploadedUrl) {
+          clearTimeout(dlTimer);
+          return {
+            success: true,
+            imageUrl: uploadedUrl,
+            visualPrompt,
+          };
         }
       }
     } catch (storageErr) {
@@ -1763,9 +2061,12 @@ export async function generatePostCoverImageAction(input?: {
       clearTimeout(dlTimer);
     }
 
+    const cacheBust = Date.now();
+    const sep = selectedCandidate.url.includes("?") ? "&" : "?";
     return {
       success: true,
-      imageUrl: selectedCandidate.url,
+      imageUrl: `${selectedCandidate.url}${sep}v=${cacheBust}`,
+      visualPrompt,
     };
   } catch (err: any) {
     return {

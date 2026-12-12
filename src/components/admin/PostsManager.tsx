@@ -444,15 +444,27 @@ export function PostsManager({
   };
 
   /**
-   * Opção A: Gerar Imagem com IA condizente com a descrição exata do post e sem repetir fotos anteriores
+   * Opção A: Gerar / Trocar Imagem com IA 100% fiel ao Título + Conteúdo (500 chars) + Palavras-chave + Nicho
    */
   const handleGenerateCoverImageWithAi = async () => {
     if (isGeneratingImageAi || isUploadingPhoto || isPending) return;
+
+    const cleanTitle = title.trim();
+    const cleanContent = content.trim().slice(0, 500);
+    const cleanTags = tags.trim();
+
+    if (!cleanTitle && !cleanContent) {
+      setImageError(
+        'Preencha o título ou o conteúdo da publicação (ou clique em "Preencher Campos com IA") antes de gerar a imagem.'
+      );
+      return;
+    }
+
     setIsGeneratingImageAi(true);
     setImageError(null);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 42000);
 
     try {
       const excludeImageUrls = Array.from(
@@ -465,34 +477,39 @@ export function PostsManager({
         )
       );
 
+      const variationNonce = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
       const response = await fetch("/api/ai/generate-post", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
           action: "generate_image",
-          title:
-            title ||
-            (isAutomotive
-              ? "Revisão Preventiva Automotiva"
-              : "Serviço Especializado"),
-          content,
+          title: cleanTitle,
+          content: cleanContent,
+          tags: cleanTags,
           niche: tenantNiche,
           excludeImageUrls,
+          variationNonce,
         }),
       });
 
       const res = await response.json().catch(() => null);
 
       if (response.ok && res?.success && res?.imageUrl) {
-        setImageUrl(res.imageUrl);
+        const rawUrl: string = res.imageUrl;
+        const freshUrl = /[?&]v=/.test(rawUrl)
+          ? rawUrl
+          : `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}v=${Date.now()}`;
+
+        setImageUrl(freshUrl);
         setSessionImages((prev) =>
-          Array.from(new Set([...prev, res.imageUrl!]))
+          Array.from(new Set([...prev, freshUrl]))
         );
         setFeedback({
           type: "success",
           message:
-            "✨ Nova imagem ilustrativa gerada com IA e aplicada na capa com sucesso!",
+            "✨ Nova imagem fotográfica fiel ao tema do artigo gerada com IA e aplicada na capa!",
         });
       } else {
         setImageError(
@@ -500,9 +517,11 @@ export function PostsManager({
             "Não foi possível gerar a imagem no momento. Tente novamente em alguns segundos."
         );
       }
-    } catch (err) {
+    } catch (err: any) {
       setImageError(
-        "Não foi possível gerar a imagem no momento. Tente novamente em alguns segundos."
+        err?.name === "AbortError"
+          ? "A geração da imagem demorou mais que o esperado. Clique novamente para tentar."
+          : "Não foi possível gerar a imagem no momento. Tente novamente em alguns segundos."
       );
     } finally {
       clearTimeout(timeoutId);
@@ -1529,6 +1548,7 @@ export function PostsManager({
                     <div className="relative aspect-16/9 w-full sm:w-48 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
+                        key={imageUrl}
                         src={imageUrl}
                         alt={title || "Preview da capa do post"}
                         className="h-full w-full object-cover"
