@@ -6,7 +6,7 @@ import {
 import { generateContentWithGemini, extractValidJson } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 45;
+export const maxDuration = 60;
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -51,12 +51,14 @@ export async function POST(request: Request) {
         generatePostCoverImageAction({
           title: body.title,
           content: body.content,
-          tags: body.tags,
-          niche: body.niche,
+          keywords: body.keywords || body.tags,
+          tags: body.tags || body.keywords,
+          businessCategory: body.businessCategory || body.niche,
+          niche: body.niche || body.businessCategory,
           excludeImageUrls: body.excludeImageUrls,
           variationNonce: body.variationNonce,
         }),
-        42000
+        45000
       );
       return NextResponse.json(imgResult, {
         status: imgResult.success ? 200 : 400,
@@ -97,8 +99,8 @@ export async function POST(request: Request) {
       });
     }
 
-    // Fluxo padrão de geração de post estruturado para SEO local (com timeout máximo de 15s)
-    const result = await withTimeout(generateLocalSeoPost(body), 14500);
+    // Fluxo padrão de geração de post estruturado para SEO local + imagem de capa fiel via generatePostCoverImage
+    const result = await withTimeout(generateLocalSeoPost(body), 48000);
 
     if (!result.success || !result.data) {
       return NextResponse.json(

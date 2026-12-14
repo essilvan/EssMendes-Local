@@ -1547,13 +1547,28 @@ FORMATO EXATO DO JSON:
       nicheContext.nicheLabel
     ).slice(0, 160);
 
-    // 5. Seleciona imagem real do cardápio (para restaurantes) ou foto curada do nicho sem repetir
-    const selectedImage = selectCuratedImageForNicheAndTitle(
-      bucketKey,
-      `${parsedTitle} ${parsedContent} ${freshSubtopic}`,
-      existingImages,
-      bucketKey === "restaurant" ? realCatalogImageUrls : []
-    );
+    // 5. Gera a imagem de capa usando a função centralizada generatePostCoverImage (mesmo fluxo de "Gerar/Trocar Imagem com IA")
+    const coverResult = await generatePostCoverImage({
+      title: parsedTitle,
+      content: parsedContent,
+      keywords: parsedTags,
+      businessCategory: bucketKey,
+      tenantId,
+      tenantName: businessName,
+      excludeImageUrls: existingImages,
+      realCatalogImageUrls:
+        bucketKey === "restaurant" ? realCatalogImageUrls : [],
+      variationNonce: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    });
+
+    const finalImageUrl =
+      coverResult.imageUrl ||
+      selectCuratedImageForNicheAndTitle(
+        bucketKey,
+        `${parsedTitle} ${parsedContent} ${freshSubtopic}`,
+        existingImages,
+        bucketKey === "restaurant" ? realCatalogImageUrls : []
+      ).url;
 
     return {
       success: true,
@@ -1565,7 +1580,7 @@ FORMATO EXATO DO JSON:
         ctaType: nicheContext.defaultCtaType,
         ctaLabel: nicheContext.defaultCtaLabel,
         ctaUrl: nicheContext.defaultCtaUrl,
-        imageUrl: selectedImage.url,
+        imageUrl: finalImageUrl,
         source: sourceUsed,
         pillar: selectedPillar.name,
       },
@@ -1706,9 +1721,59 @@ function buildFallbackVisualPrompt(params: {
   return `Realistic editorial commercial photograph directly illustrating "${params.title || "professional local service"}" for a ${params.niche} business, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
 }
 
+const NICHE_VISUAL_CONTEXT: Record<string, string> = {
+  automotive: "automotive repair shop, car mechanic, car part, vehicle service bay",
+  towing: "flatbed tow truck, roadside vehicle rescue, car towing service",
+  car_dealership: "automotive dealership showroom, pre-owned car, vehicle sales",
+  restaurant: "Brazilian restaurant and gastropub, freshly prepared dish, cold beverage",
+  petshop: "veterinary clinic and pet shop, dog or cat care and grooming",
+  barbearia: "modern barbershop, barber grooming, haircut and beard",
+  confeitaria: "artisan bakery and patisserie, handmade cake and sweets",
+  estetica_saude: "modern aesthetics and wellness clinic, professional skincare",
+  general: "clean modern local service business, professional specialist",
+};
+
+/**
+ * Garante programaticamente que o prompt visual contenha contexto explícito do nicho
+ * (ex: car / automotive / mechanic para oficinas) e regras negativas anti-texto.
+ */
+function enforceNicheVisualContext(prompt: string, niche: string): string {
+  const base = prompt.trim();
+  const lower = base.toLowerCase();
+  const nicheContext = NICHE_VISUAL_CONTEXT[niche] || NICHE_VISUAL_CONTEXT.general;
+
+  let withContext = base;
+  if (niche === "automotive") {
+    const hasAutoContext =
+      /\b(car|automotive|vehicle|mechanic|brake|clutch|engine|tire|wheel|suspension|workshop|auto repair)\b/i.test(
+        lower
+      );
+    if (!hasAutoContext) {
+      withContext = `Automotive repair shop, car mechanic inspecting car part: ${base}`;
+    } else if (!/\b(automotive|car|vehicle)\b/i.test(lower)) {
+      withContext = `${base}, automotive repair shop, car mechanic, car part`;
+    }
+  } else if (niche === "towing" && !/\b(tow|truck|car|vehicle|roadside)\b/i.test(lower)) {
+    withContext = `Flatbed tow truck roadside car rescue: ${base}`;
+  } else if (
+    niche === "car_dealership" &&
+    !/\b(car|suv|sedan|vehicle|automotive|showroom)\b/i.test(lower)
+  ) {
+    withContext = `Modern automotive dealership showroom pre-owned car: ${base}`;
+  } else if (!lower.includes(nicheContext.split(",")[0].toLowerCase())) {
+    withContext = `${base}, ${nicheContext}`;
+  }
+
+  const hasNoTextRule = /no text/i.test(withContext);
+  return hasNoTextRule
+    ? `${withContext}, realistic photo, horizontal 16:9, no watermarks, no distorted logos, no collages`
+    : `${withContext}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+}
+
 /**
  * Visual Prompt Builder: traduz Título + Conteúdo (500 chars) + Palavras-chave + Nicho
- * para um prompt fotográfico detalhado em inglês usando Gemini LLM.
+ * para um prompt fotográfico detalhado em inglês usando Gemini LLM,
+ * sempre combinando o nicho da empresa + o assunto visual exato do artigo.
  */
 async function buildFaithfulVisualPromptWithGemini(params: {
   title: string;
@@ -1720,27 +1785,33 @@ async function buildFaithfulVisualPromptWithGemini(params: {
 }): Promise<string> {
   const fallback = buildFallbackVisualPrompt(params);
   const contentSnippet = params.content.slice(0, 500);
+  const mandatoryNicheContext =
+    NICHE_VISUAL_CONTEXT[params.niche] || NICHE_VISUAL_CONTEXT.general;
 
   const builderInstruction = `You are an expert commercial photography art director.
 Convert the following Portuguese blog post into ONE single, hyper-specific English photographic prompt for an AI image generator.
 
 POST DATA:
-- Business Niche: ${params.niche}
+- Business Category / Niche: ${params.niche} (${mandatoryNicheContext})
 - Article Title: ${params.title || "(not provided)"}
 - Article Content (first 500 chars): ${contentSnippet || "(not provided)"}
 - SEO Keywords: ${params.tags || "(not provided)"}
 - Composition & Lighting Direction (variation ${params.variationNonce}): ${params.chosenAngle}
 
 STRICT RULES:
-1. Identify the EXACT central physical object, component, dish, product, or action mentioned in the title/content/keywords (for example: worn brake rotor disc and brake pads on a wheel hub; clutch kit pressure plate and friction disc; golden synthetic motor oil being poured into an engine; shock absorber and coil spring; specific dish or beverage; specific pet care procedure).
-2. NEVER describe a generic wide shot of a workshop, office, or empty building if the article is about a specific part, problem, or service. Put the exact subject front and center in sharp focus.
-3. Write ONLY the final English photography prompt (45 to 80 words), plain text, no quotes, no markdown, no explanations, no Portuguese words.
-4. Always describe realistic editorial photography in horizontal 16:9 framing with natural/bright lighting and NO text, NO letters, NO watermarks, NO logos, NO collages, NO split screens.`;
+1. ALWAYS combine the business niche (${mandatoryNicheContext}) WITH the exact physical object/component/scene from the title and content.
+   - Example: If title is "Sinais de Desgaste nos Freios" for automotive, explicitly write "car brake disc rotor and brake pads mechanic repair shop".
+   - Example: If title is "Embreagem Dura ou Patinando" for automotive, explicitly write "car clutch kit pressure plate friction disc and release bearing mechanic repair shop".
+   - Example: If title is "Troca de Óleo" for automotive, explicitly write "golden synthetic motor oil pouring into car engine with new oil filter in automotive repair shop".
+2. NEVER use ambiguous standalone words (like "review", "wear", "signs", "phone", "office") without explicit niche context.
+3. NEVER describe a generic wide shot of an empty building if the article mentions a specific part, problem, dish, or service.
+4. Write ONLY the final English photography prompt (45 to 80 words), plain text, no quotes, no markdown, no explanations, no Portuguese words.
+5. Always specify realistic editorial photo, horizontal 16:9 framing, bright natural lighting, NO text, NO letters, NO watermarks, NO logos, NO collages.`;
 
   try {
     const rawPrompt = await generateContentWithGemini(builderInstruction, {
       responseMimeType: "text/plain",
-      temperature: 0.75,
+      temperature: 0.72,
       maxOutputTokens: 220,
       timeoutMs: 8500,
     });
@@ -1752,11 +1823,8 @@ STRICT RULES:
       .replace(/\s+/g, " ")
       .trim();
 
-    if (cleaned.length >= 30) {
-      const hasNoTextRule = /no text/i.test(cleaned);
-      return hasNoTextRule
-        ? `${cleaned}, horizontal 16:9, no watermarks, no distorted logos, no collages`
-        : `${cleaned}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    if (cleaned.length >= 25) {
+      return enforceNicheVisualContext(cleaned, params.niche);
     }
   } catch (err) {
     console.warn(
@@ -1765,11 +1833,12 @@ STRICT RULES:
     );
   }
 
-  return fallback;
+  return enforceNicheVisualContext(fallback, params.niche);
 }
 
 /**
- * Faz upload de uma imagem gerada para o Supabase Storage com nome único e query de cache-busting.
+ * Faz upload de uma imagem gerada para o Supabase Storage com nome único timestampado
+ * (`post-${Date.now()}`) e query de cache-busting para nunca exibir imagem em cache.
  */
 async function uploadGeneratedPostImageBuffer(params: {
   buffer: Buffer;
@@ -1780,12 +1849,12 @@ async function uploadGeneratedPostImageBuffer(params: {
 }): Promise<string | null> {
   const adminSupabase = createAdminClient();
   const timestamp = Date.now();
-  const ext = params.contentType.includes("png")
-    ? "png"
-    : params.contentType.includes("webp")
+  const ext = params.contentType.includes("webp")
     ? "webp"
+    : params.contentType.includes("png")
+    ? "png"
     : "jpg";
-  const filePath = `posts/${params.tenantId}-${params.prefix}-${timestamp}-${params.randomToken}.${ext}`;
+  const filePath = `posts/${params.tenantId}-post-${timestamp}-${params.prefix}-${params.randomToken}.${ext}`;
 
   const { error: upErr } = await adminSupabase.storage
     .from("establishment-photos")
@@ -1810,37 +1879,37 @@ async function uploadGeneratedPostImageBuffer(params: {
   return `${pubData.publicUrl}${sep}v=${timestamp}`;
 }
 
-/**
- * Gera uma imagem de capa com IA 100% fiel ao tema específico do post
- * (Título + Conteúdo + Palavras-chave + Nicho) via Gemini Visual Prompt Builder + Gerador de Imagem,
- * com cache-busting garantido ao trocar imagem.
- */
-export async function generatePostCoverImageAction(input?: {
+export interface GeneratePostCoverImageInput {
   title?: string;
   content?: string;
+  keywords?: string;
   tags?: string;
+  businessCategory?: string;
   niche?: string;
+  tenantId: string;
+  tenantName?: string;
   excludeImageUrls?: string[];
+  realCatalogImageUrls?: string[];
   variationNonce?: string | number;
-}): Promise<{
+}
+
+/**
+ * Função centralizada ÚNICA de geração de imagem de capa para Posts & SEO.
+ * Utilizada por "Criar Post Semanal com IA", "Preencher Campos com IA",
+ * "Gerar Imagem com IA" e "Trocar com IA".
+ */
+export async function generatePostCoverImage(
+  input: GeneratePostCoverImageInput
+): Promise<{
   success: boolean;
   imageUrl?: string;
   visualPrompt?: string;
   error?: string;
 }> {
   try {
-    const { data: tenantContext, error: tenantError } =
-      await getAuthenticatedTenant();
-    if (tenantError || !tenantContext) {
-      return {
-        success: false,
-        error: tenantError || "Sessão expirada. Faça login novamente.",
-      };
-    }
-
-    const postTitle = (input?.title || "").trim();
-    const postContent = (input?.content || "").trim().slice(0, 500);
-    const postTags = (input?.tags || "").trim();
+    const postTitle = (input.title || "").trim();
+    const postContent = (input.content || "").trim().slice(0, 500);
+    const postKeywords = (input.keywords || input.tags || "").trim();
 
     if (!postTitle && !postContent) {
       return {
@@ -1850,34 +1919,31 @@ export async function generatePostCoverImageAction(input?: {
       };
     }
 
-    const tenantId = tenantContext.tenantId;
+    const tenantId = input.tenantId;
     const supabase = createAdminClient();
-
-    const resolvedNiche =
-      input?.niche || resolveTenantNiche(tenantContext.tenant) || "general";
     const bucketKey = resolveBucketKeyForNiche(
-      resolvedNiche,
-      tenantContext.tenant?.name
+      input.businessCategory || input.niche || "general",
+      input.tenantName
     );
 
     const randomSeed = Math.floor(Math.random() * 9000000) + 100000;
     const randomToken = Math.random().toString(36).substring(2, 8);
-    const variationNonce = String(input?.variationNonce || Date.now());
+    const variationNonce = String(input.variationNonce || Date.now());
 
     const visualAngles = [
       "macro close-up editorial shot focusing directly on the central subject, bright natural daylight, shallow depth of field",
-      "over-the-shoulder specialist hands-on action shot showing the exact component in sharp focus, crisp clean workshop lighting",
+      "over-the-shoulder specialist hands-on action shot showing the exact component in sharp focus, crisp clean lighting",
       "45-degree commercial photography angle highlighting texture and precision details, bright modern studio-grade lighting",
       "clean eye-level documentary close-up with rich natural contrast and authentic environment in soft background blur",
     ];
     const chosenAngle =
       visualAngles[Math.floor(Math.random() * visualAngles.length)];
 
-    // 1. Tradução Semântica para Prompt Fotográfico Fiel em Inglês (Gemini Visual Prompt Builder)
+    // 1. Tradução Semântica para Prompt Fotográfico Fiel em Inglês com contexto obrigatório do nicho
     const visualPrompt = await buildFaithfulVisualPromptWithGemini({
       title: postTitle,
       content: postContent,
-      tags: postTags,
+      tags: postKeywords,
       niche: bucketKey,
       chosenAngle,
       variationNonce,
@@ -1940,7 +2006,7 @@ export async function generatePostCoverImageAction(input?: {
           }
         } catch (imgErr) {
           console.warn(
-            `[generatePostCoverImageAction] ${imagenModel} indisponível:`,
+            `[generatePostCoverImage] ${imagenModel} indisponível:`,
             imgErr
           );
         } finally {
@@ -1949,9 +2015,9 @@ export async function generatePostCoverImageAction(input?: {
       }
     }
 
-    // 3. Tentativa B: Geração Fotográfica Direta via Flux (Pollinations) com o Prompt Fiel do Gemini
+    // 3. Tentativa B: Geração Fotográfica Direta via Flux (Pollinations) com prompt completo codificado em encodeURIComponent
     const fluxController = new AbortController();
-    const fluxTimer = setTimeout(() => fluxController.abort(), 19000);
+    const fluxTimer = setTimeout(() => fluxController.abort(), 20000);
     try {
       const encodedPrompt = encodeURIComponent(visualPrompt);
       const fluxUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1280&height=720&nologo=true&enhance=false&model=flux&seed=${randomSeed}`;
@@ -1960,7 +2026,7 @@ export async function generatePostCoverImageAction(input?: {
         method: "GET",
         signal: fluxController.signal,
         headers: {
-          Accept: "image/jpeg,image/png,image/webp,*/*",
+          Accept: "image/webp,image/jpeg,image/png,*/*",
         },
       });
 
@@ -1988,34 +2054,38 @@ export async function generatePostCoverImageAction(input?: {
       }
     } catch (fluxErr) {
       console.warn(
-        "[generatePostCoverImageAction] Falha na geração Flux, ativando fallback curado:",
+        "[generatePostCoverImage] Falha na geração Flux, ativando fallback curado:",
         fluxErr
       );
     } finally {
       clearTimeout(fluxTimer);
     }
 
-    // 4. Fallback de Contingência: curadoria temática sem repetir imagens anteriores
-    const [{ existingImages }, { data: menuPhotos }] = await Promise.all([
-      fetchTenantRecentPostsHistory(
-        supabase,
-        tenantId,
-        [],
-        input?.excludeImageUrls || []
-      ),
-      supabase
-        .from("menu_items")
-        .select("image_url")
-        .eq("tenant_id", tenantId)
-        .not("image_url", "is", null)
-        .limit(20),
-    ]);
+    // 4. Fallback de Contingência: curadoria temática do nicho sem repetir imagens anteriores
+    let existingImages = input.excludeImageUrls || [];
+    let realMenuPhotos = input.realCatalogImageUrls || [];
 
-    const realMenuPhotos = (menuPhotos || [])
-      .map((m: any) => m?.image_url)
-      .filter((u: any) => typeof u === "string" && /^https?:\/\//i.test(u));
+    if (existingImages.length === 0 || (bucketKey === "restaurant" && realMenuPhotos.length === 0)) {
+      const [historyRes, menuPhotosRes] = await Promise.all([
+        fetchTenantRecentPostsHistory(supabase, tenantId, [], existingImages),
+        bucketKey === "restaurant"
+          ? supabase
+              .from("menu_items")
+              .select("image_url")
+              .eq("tenant_id", tenantId)
+              .not("image_url", "is", null)
+              .limit(20)
+          : Promise.resolve({ data: [] as any[] }),
+      ]);
+      existingImages = historyRes.existingImages;
+      if (bucketKey === "restaurant" && realMenuPhotos.length === 0) {
+        realMenuPhotos = ((menuPhotosRes as any)?.data || [])
+          .map((m: any) => m?.image_url)
+          .filter((u: any) => typeof u === "string" && /^https?:\/\//i.test(u));
+      }
+    }
 
-    const exactPostDescription = [postTitle, postContent, postTags]
+    const exactPostDescription = [postTitle, postContent, postKeywords]
       .filter(Boolean)
       .join(" — ")
       .slice(0, 500);
@@ -2054,7 +2124,7 @@ export async function generatePostCoverImageAction(input?: {
       }
     } catch (storageErr) {
       console.warn(
-        "[generatePostCoverImageAction] Retornando URL direta:",
+        "[generatePostCoverImage] Retornando URL direta com cache busting:",
         storageErr
       );
     } finally {
@@ -2077,6 +2147,49 @@ export async function generatePostCoverImageAction(input?: {
           : "Não foi possível gerar a imagem com IA.",
     };
   }
+}
+
+/**
+ * Server Action autenticada que delega para a função centralizada `generatePostCoverImage`.
+ */
+export async function generatePostCoverImageAction(input?: {
+  title?: string;
+  content?: string;
+  keywords?: string;
+  tags?: string;
+  businessCategory?: string;
+  niche?: string;
+  excludeImageUrls?: string[];
+  variationNonce?: string | number;
+}): Promise<{
+  success: boolean;
+  imageUrl?: string;
+  visualPrompt?: string;
+  error?: string;
+}> {
+  const { data: tenantContext, error: tenantError } =
+    await getAuthenticatedTenant();
+  if (tenantError || !tenantContext) {
+    return {
+      success: false,
+      error: tenantError || "Sessão expirada. Faça login novamente.",
+    };
+  }
+
+  return generatePostCoverImage({
+    title: input?.title,
+    content: input?.content,
+    keywords: input?.keywords || input?.tags,
+    businessCategory:
+      input?.businessCategory ||
+      input?.niche ||
+      resolveTenantNiche(tenantContext.tenant) ||
+      "general",
+    tenantId: tenantContext.tenantId,
+    tenantName: tenantContext.tenant?.name,
+    excludeImageUrls: input?.excludeImageUrls,
+    variationNonce: input?.variationNonce,
+  });
 }
 
 /**

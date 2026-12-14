@@ -343,7 +343,7 @@ export function PostsManager({
     setImageError(null);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 50000);
 
     try {
       const excludeTitles = Array.from(
@@ -408,9 +408,12 @@ export function PostsManager({
           );
         }
         if (nextImage) {
-          setImageUrl(nextImage);
+          const freshNextImage = /[?&]v=/.test(nextImage)
+            ? nextImage
+            : `${nextImage}${nextImage.includes("?") ? "&" : "?"}v=${Date.now()}`;
+          setImageUrl(freshNextImage);
           setSessionImages((prev) =>
-            Array.from(new Set([...prev, nextImage]))
+            Array.from(new Set([...prev, freshNextImage]))
           );
         }
         setIsAdding(true);
@@ -487,7 +490,9 @@ export function PostsManager({
           action: "generate_image",
           title: cleanTitle,
           content: cleanContent,
+          keywords: cleanTags,
           tags: cleanTags,
+          businessCategory: tenantNiche,
           niche: tenantNiche,
           excludeImageUrls,
           variationNonce,
@@ -551,7 +556,8 @@ export function PostsManager({
       const { blob, ext, mimeType } = await compressImageViaCanvas(file, 1280, 0.75);
       const randomHash = Math.random().toString(36).substring(2, 8);
       const safeTenant = (tenantId || slug || "tenant").replace(/[^a-zA-Z0-9_-]/g, "_");
-      const filePath = `posts/${safeTenant}-${Date.now()}-${randomHash}.${ext}`;
+      const uploadTs = Date.now();
+      const filePath = `posts/${safeTenant}-post-${uploadTs}-${randomHash}.${ext}`;
 
       const compressedFile = new File([blob], `post-cover.${ext}`, {
         type: mimeType,
