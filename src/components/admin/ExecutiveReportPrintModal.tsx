@@ -19,6 +19,7 @@ import type { StoreEventsSummary } from "@/services/store-events.service";
 import type {
   GoogleRankingRecord,
   RankingCompetitor,
+  RegionalDemandReport,
 } from "@/app/api/check-ranking/route";
 
 interface ExecutiveReportPrintModalProps {
@@ -28,6 +29,7 @@ interface ExecutiveReportPrintModalProps {
   defaultKeyword: string;
   summary: StoreEventsSummary;
   ranking: GoogleRankingRecord | null;
+  demandReport?: RegionalDemandReport | null;
   previousPosition: number | null;
   hasPreviousMeasurement: boolean;
 }
@@ -45,6 +47,7 @@ export function ExecutiveReportPrintModal({
   defaultKeyword,
   summary,
   ranking,
+  demandReport = null,
   previousPosition,
   hasPreviousMeasurement,
 }: ExecutiveReportPrintModalProps) {
@@ -331,6 +334,59 @@ export function ExecutiveReportPrintModal({
               </span>
             )}
           </div>
+
+          {/* Resumo de Demanda & Volume de Busca Regional (para o dono da oficina) */}
+          {demandReport && (
+            <div className="executive-print-break-inside-avoid rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-black uppercase tracking-wider text-indigo-950">
+                  Demanda &amp; Volume de Busca na Região — &ldquo;{monitoredKeyword}&rdquo;
+                </p>
+                <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                  Estimativa Regional
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <p className="text-[10px] font-bold uppercase text-slate-500">
+                    Buscas Estimadas / Mês
+                  </p>
+                  <p className="mt-1 text-sm font-black text-slate-900">
+                    {demandReport.estimatedMonthlySearches}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <p className="text-[10px] font-bold uppercase text-slate-500">
+                    Nível de Procura &amp; Intenção
+                  </p>
+                  <p className="mt-1 text-xs font-extrabold text-slate-900">
+                    {demandReport.demandLevel} — {demandReport.buyerIntent}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3">
+                  <p className="text-[10px] font-bold uppercase text-emerald-800">
+                    Potencial no Top 3
+                  </p>
+                  <p className="mt-1 text-xs font-black text-emerald-950">
+                    {demandReport.top3TrafficShare}
+                  </p>
+                </div>
+              </div>
+
+              {demandReport.relatedKeywords &&
+                demandReport.relatedKeywords.length > 0 && (
+                  <p className="text-[11px] text-slate-700">
+                    <strong className="text-slate-900">
+                      Buscas relacionadas na região:
+                    </strong>{" "}
+                    {demandReport.relatedKeywords.join(" • ")}
+                  </p>
+                )}
+            </div>
+          )}
 
           {competitors.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-600">

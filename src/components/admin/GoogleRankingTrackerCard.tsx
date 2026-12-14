@@ -13,10 +13,15 @@ import {
   AlertCircle,
   Clock,
   CheckCircle2,
+  BarChart3,
+  Flame,
+  Target,
+  Sparkles,
 } from "lucide-react";
 import type {
   GoogleRankingRecord,
   RankingCompetitor,
+  RegionalDemandReport,
 } from "@/app/api/check-ranking/route";
 
 interface GoogleRankingTrackerCardProps {
@@ -29,7 +34,8 @@ interface GoogleRankingTrackerCardProps {
   onRankingChange?: (
     latest: GoogleRankingRecord | null,
     previousPosition: number | null,
-    hasPrevious: boolean
+    hasPrevious: boolean,
+    demandReport?: RegionalDemandReport | null
   ) => void;
 }
 
@@ -67,6 +73,9 @@ export function GoogleRankingTrackerCard({
   const [keyword, setKeyword] = useState<string>(
     initialRankings[0]?.keyword || defaultKeyword
   );
+  const [demandReport, setDemandReport] = useState<RegionalDemandReport | null>(
+    null
+  );
 
   const [isChecking, setIsChecking] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -76,9 +85,15 @@ export function GoogleRankingTrackerCard({
       : null
   );
 
-  const handleCheckRanking = async (e?: React.FormEvent) => {
+  const handleCheckRanking = async (
+    e?: React.FormEvent,
+    overrideKeyword?: string
+  ) => {
     if (e) e.preventDefault();
-    const cleanKeyword = keyword.trim();
+    const cleanKeyword = (overrideKeyword ?? keyword).trim();
+    if (overrideKeyword !== undefined) {
+      setKeyword(overrideKeyword);
+    }
     if (cleanKeyword.length < 3) {
       setErrorMsg("Digite uma palavra-chave com pelo menos 3 caracteres.");
       return;
@@ -123,8 +138,10 @@ export function GoogleRankingTrackerCard({
       }
 
       const nextRanking = data.ranking as GoogleRankingRecord;
+      const nextDemand = (data.demand_report || null) as RegionalDemandReport | null;
       setLatestRanking(nextRanking);
-      onRankingChange?.(nextRanking, nextPrevPos, nextHasPrev);
+      setDemandReport(nextDemand);
+      onRankingChange?.(nextRanking, nextPrevPos, nextHasPrev, nextDemand);
       if (data.persistence_warning) {
         setWarningMsg(String(data.persistence_warning));
       }
@@ -278,6 +295,129 @@ export function GoogleRankingTrackerCard({
         <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
           <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
           <span>{warningMsg}</span>
+        </div>
+      )}
+
+      {/* Relatório de Demanda & Volume de Busca na Região */}
+      {demandReport && (
+        <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/40 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+                <BarChart3 className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                  Demanda &amp; Volume de Busca na Região
+                </h3>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
+                Estimativa Regional
+              </span>
+              {demandReport.googleSuggestActive && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                  <Sparkles className="h-2.5 w-2.5" />
+                  <span>Sugestões ativas no Google</span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 3 Indicadores Comerciais */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {/* Indicador 1: Buscas Estimadas / Mês */}
+            <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Buscas Estimadas / Mês
+                </span>
+                <Search className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+              </div>
+              <p className="text-base sm:text-lg font-black text-slate-900 leading-tight">
+                {demandReport.estimatedMonthlySearches}
+              </p>
+              <span className="inline-block rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                Estimativa Regional
+              </span>
+            </div>
+
+            {/* Indicador 2: Nível de Procura & Intenção */}
+            <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Nível de Procura &amp; Intenção
+                </span>
+                <Flame
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    demandReport.demandLevel === "Alta"
+                      ? "text-emerald-600"
+                      : demandReport.demandLevel === "Média"
+                      ? "text-amber-500"
+                      : "text-slate-400"
+                  }`}
+                />
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                    demandReport.demandLevel === "Alta"
+                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                      : demandReport.demandLevel === "Média"
+                      ? "bg-amber-100 text-amber-800 border border-amber-200"
+                      : "bg-slate-100 text-slate-700 border border-slate-200"
+                  }`}
+                >
+                  {demandReport.demandLevel}
+                </span>
+              </div>
+              <p className="text-xs font-semibold text-slate-700 leading-snug">
+                {demandReport.buyerIntent}
+              </p>
+            </div>
+
+            {/* Indicador 3: Potencial Capturado pelo Top 3 */}
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 shadow-2xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                  Potencial Capturado pelo Top 3
+                </span>
+                <Target className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+              </div>
+              <p className="text-sm sm:text-base font-black text-emerald-950 leading-snug">
+                {demandReport.top3TrafficShare}
+              </p>
+              <p className="text-[10px] font-semibold text-emerald-700">
+                Oportunidade direta no topo do Google Maps
+              </p>
+            </div>
+          </div>
+
+          {/* Pílulas clicáveis de Buscas Relacionadas na Região */}
+          {demandReport.relatedKeywords &&
+            demandReport.relatedKeywords.length > 0 && (
+              <div className="space-y-1.5 pt-1 border-t border-indigo-100">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Buscas Relacionadas na Região (clique para verificar posição):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {demandReport.relatedKeywords.map((term, idx) => (
+                    <button
+                      key={`${term}-${idx}`}
+                      type="button"
+                      disabled={isChecking}
+                      onClick={() => handleCheckRanking(undefined, term)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white hover:bg-indigo-600 hover:text-white hover:border-indigo-600 px-3 py-1 text-[11px] font-bold text-indigo-900 shadow-2xs transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Search className="h-3 w-3 opacity-70" />
+                      <span>{term}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
         </div>
       )}
 

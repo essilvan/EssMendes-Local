@@ -6,7 +6,10 @@ import { StoreMetricsMovementsCard } from "@/components/admin/StoreMetricsMoveme
 import { GoogleRankingTrackerCard } from "@/components/admin/GoogleRankingTrackerCard";
 import { ExecutiveReportPrintModal } from "@/components/admin/ExecutiveReportPrintModal";
 import type { StoreEventsSummary } from "@/services/store-events.service";
-import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
+import type {
+  GoogleRankingRecord,
+  RegionalDemandReport,
+} from "@/app/api/check-ranking/route";
 
 interface StorePerformanceAndRankingPanelProps {
   storeId: string;
@@ -38,6 +41,8 @@ export function StorePerformanceAndRankingPanel({
   const [liveHasPrev, setLiveHasPrev] = useState<boolean>(
     initialRankings.length >= 2
   );
+  const [liveDemandReport, setLiveDemandReport] =
+    useState<RegionalDemandReport | null>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
 
   return (
@@ -78,10 +83,13 @@ export function StorePerformanceAndRankingPanel({
         defaultKeyword={defaultKeyword}
         initialRankings={initialRankings}
         tableMissingError={rankingsTableMissing}
-        onRankingChange={(latest, prevPos, hasPrev) => {
+        onRankingChange={(latest, prevPos, hasPrev, demandReport) => {
           setLiveRanking(latest);
           setLivePrevPosition(prevPos);
           setLiveHasPrev(hasPrev);
+          if (demandReport !== undefined) {
+            setLiveDemandReport(demandReport);
+          }
         }}
       />
 
@@ -93,6 +101,7 @@ export function StorePerformanceAndRankingPanel({
         defaultKeyword={defaultKeyword}
         summary={liveSummary}
         ranking={liveRanking}
+        demandReport={liveDemandReport}
         previousPosition={livePrevPosition}
         hasPreviousMeasurement={liveHasPrev}
       />
