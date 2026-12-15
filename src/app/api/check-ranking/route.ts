@@ -117,15 +117,268 @@ function normalizePlaceId(id?: string | null): string {
     .trim();
 }
 
+function normalizeStoreNameForMatch(value?: string | null): string {
+  const base = normalizeText(value);
+  if (!base) return "";
+  const stripped = base
+    .replace(
+      /\b(ltda|me|epp|eireli|s a|sa|e direcao|direcao hidraulica|direcao|auto center|autocenter|centro automotivo|oficina mecanica|mecanica|servicos automotivos|comercio|pecas e servicos|e servicos|automotiva|automotivo)\b/g,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+  return stripped.length >= 4 ? stripped : base;
+}
+
 function namesMatch(candidateName: string, targetName: string): boolean {
-  const a = normalizeText(candidateName);
-  const b = normalizeText(targetName);
+  const aRaw = normalizeText(candidateName);
+  const bRaw = normalizeText(targetName);
+  if (!aRaw || !bRaw) return false;
+  if (aRaw === bRaw) return true;
+  if (aRaw.length >= 5 && bRaw.length >= 5 && (aRaw.includes(bRaw) || bRaw.includes(aRaw))) {
+    return true;
+  }
+
+  const a = normalizeStoreNameForMatch(candidateName);
+  const b = normalizeStoreNameForMatch(targetName);
   if (!a || !b) return false;
   if (a === b) return true;
-  if (a.length >= 5 && b.length >= 5) {
-    if (a.includes(b) || b.includes(a)) return true;
+  if (a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a))) {
+    return true;
   }
+
+  const stopWords = new Set(["de", "da", "do", "das", "dos", "e", "em", "na", "no", "para", "com", "auto", "car"]);
+  const tokensA = a.split(" ").filter((t) => t.length >= 3 && !stopWords.has(t));
+  const tokensB = b.split(" ").filter((t) => t.length >= 3 && !stopWords.has(t));
+  if (tokensA.length >= 2 && tokensB.length >= 2) {
+    const setA = new Set(tokensA);
+    const setB = new Set(tokensB);
+    let overlap = 0;
+    for (const t of setB) {
+      if (setA.has(t)) overlap++;
+    }
+    const minLen = Math.min(setA.size, setB.size);
+    if (overlap >= 2 && overlap / minLen >= 0.75) {
+      return true;
+    }
+  }
+
   return false;
+}
+
+/**
+ * Remove expressões relativas de GPS que confundem a busca de servidor no Google Places
+ * (ex: "perto de mim", "próximo a mim", "aqui perto", "na região").
+ */
+function normalizePlacesSearchQuery(rawQuery: string): string {
+  let cleaned = String(rawQuery || "")
+    .replace(/\b(perto\s+de\s+mim|pr[oó]ximo\s+[aà]\s+mim|pr[oó]ximo\s+de\s+mim|aqui\s+perto|na\s+regi[aã]o|perto\s+daqui|pr[oó]ximo\s+daqui|aberto\s+agora|or[cç]amento\s+whatsapp)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,-]+|[\s,-]+$/g, "")
+    .trim();
+
+  // Remove palavras consecutivas duplicadas (ex: "taguatinga taguatinga")
+  const words = cleaned.split(" ");
+  const dedupedWords: string[] = [];
+  for (const w of words) {
+    const prev = dedupedWords[dedupedWords.length - 1];
+    if (!prev || normalizeText(prev) !== normalizeText(w)) {
+      dedupedWords.push(w);
+    }
+  }
+  cleaned = dedupedWords.join(" ").trim();
+
+  return cleaned.length >= 3 ? cleaned : rawQuery.trim();
+}
+
+/**
+ * Sanitiza um chip de busca relacionada garantindo ausência de palavras repetidas,
+ * redundâncias ("troca de trocar", "perto de mim") ou concatenações mecânicas.
+ */
+function sanitizeRelatedKeyword(term: string): string | null {
+  let cleaned = String(term || "")
+    .replace(/\b(perto\s+de\s+mim|pr[oó]ximo\s+[aà]\s+mim|pr[oó]ximo\s+de\s+mim|aqui\s+perto|na\s+regi[aã]o|aberto\s+agora|or[cç]amento\s+whatsapp)\b/gi, " ")
+    .replace(/\b(troca\s+de\s+trocar|trocar\s+troca\s+de|conserto\s+de\s+consertar|reparo\s+de\s+reparar|manuten[cç][aã]o\s+de\s+manuten[cç][aã]o)\b/gi, (m) =>
+      m.toLowerCase().startsWith("troca")
+        ? "troca de"
+        : m.toLowerCase().startsWith("conserto")
+        ? "conserto de"
+        : m.toLowerCase().startsWith("reparo")
+        ? "reparo de"
+        : "manutenção de"
+    )
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,-]+|[\s,-]+$/g, "")
+    .trim();
+
+  if (cleaned.length < 5) return null;
+
+  // Remove palavras consecutivas repetidas e detecta palavras significativas duplicadas no mesmo chip
+  const tokens = cleaned.split(" ");
+  const resultTokens: string[] = [];
+  const seenSignificant = new Set<string>();
+  const stopWords = new Set(["de", "da", "do", "das", "dos", "e", "em", "na", "no", "para", "com", "por", "a", "o", "df", "sp", "rj", "mg", "go"]);
+
+  for (const token of tokens) {
+    const norm = normalizeText(token);
+    if (!norm) continue;
+    const prev = resultTokens[resultTokens.length - 1];
+    if (prev && normalizeText(prev) === norm) continue;
+    if (norm.length >= 4 && !stopWords.has(norm)) {
+      // Evita radical repetido como "troca" + "trocar" ou "embreagem" + "embreagem"
+      const stem = norm.slice(0, Math.min(norm.length, 5));
+      if (seenSignificant.has(norm) || seenSignificant.has(stem)) {
+        continue;
+      }
+      seenSignificant.add(norm);
+      seenSignificant.add(stem);
+    }
+    resultTokens.push(token);
+  }
+
+  const finalTerm = resultTokens.join(" ").trim();
+  return finalTerm.length >= 5 ? finalTerm : null;
+}
+
+/**
+ * Extrai o serviço base limpo e a cidade/bairro curto para gerar variações naturais sem duplicação.
+ */
+function extractBaseServiceAndLocation(cleanQuery: string, city: string): {
+  baseService: string;
+  shortLocation: string;
+} {
+  const shortCityRaw = String(city || "")
+    .split(/[-–,/]/)[0]
+    .trim();
+  const shortLocation =
+    shortCityRaw && shortCityRaw.toLowerCase() !== "brasil" ? shortCityRaw : "";
+
+  let service = cleanQuery;
+  if (shortLocation) {
+    const escapedCity = shortLocation.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    service = service.replace(new RegExp(`\\b(em\\s+)?${escapedCity}(\\s+df|\\s+sp|\\s+rj|\\s+go|\\s+mg)?\\b`, "gi"), " ");
+  }
+
+  service = service
+    .replace(
+      /\b(trocar|troca\s+de|consertar|conserto\s+de|reparar|reparo\s+de|manutencao\s+de|manutenção\s+de|melhor|preco|preço|valor|oficina\s+especializada\s+em|oficina\s+de|oficina|mecanica|mecânica)\b/gi,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,-]+|[\s,-]+$/g, "")
+    .trim();
+
+  if (service.length < 3) {
+    service = cleanQuery;
+  }
+
+  return { baseService: service, shortLocation };
+}
+
+/**
+ * Resolve coordenadas (lat, lng) da loja para locationBias (10 km):
+ * 1) Banco (tenant_profiles / tenants)
+ * 2) Google Place Details pelo place_id cadastrado
+ * 3) Fallback de geocodificação rápida pela cidade/endereço
+ */
+async function resolveStoreCoordinates(params: {
+  apiKey: string;
+  tenantData: Record<string, any>;
+  profileData: Record<string, any>;
+  targetPlaceId: string;
+  targetStoreAddress: string;
+  targetCity: string;
+}): Promise<{ lat: number; lng: number } | null> {
+  const { apiKey, tenantData, profileData, targetPlaceId, targetStoreAddress, targetCity } = params;
+
+  const latCandidates = [
+    profileData.latitude,
+    profileData.lat,
+    tenantData.latitude,
+    tenantData.lat,
+  ];
+  const lngCandidates = [
+    profileData.longitude,
+    profileData.lng,
+    tenantData.longitude,
+    tenantData.lng,
+  ];
+
+  const lat = latCandidates.map(Number).find((v) => Number.isFinite(v) && Math.abs(v) > 0.01);
+  const lng = lngCandidates.map(Number).find((v) => Number.isFinite(v) && Math.abs(v) > 0.01);
+
+  if (lat !== undefined && lng !== undefined) {
+    return { lat, lng };
+  }
+
+  // Fallback 1: Place Details pelo place_id da empresa
+  if (targetPlaceId) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const res = await fetch(
+        `https://places.googleapis.com/v1/places/${encodeURIComponent(targetPlaceId)}`,
+        {
+          method: "GET",
+          signal: controller.signal,
+          headers: {
+            "X-Goog-Api-Key": apiKey,
+            "X-Goog-FieldMask": "location",
+          },
+        }
+      );
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const pLat = Number(data?.location?.latitude);
+        const pLng = Number(data?.location?.longitude);
+        if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
+          return { lat: pLat, lng: pLng };
+        }
+      }
+    } catch {
+      // ignora e tenta fallback por cidade
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Fallback 2: busca coordenadas da cidade/endereço
+  const locationQuery = targetStoreAddress || (targetCity !== "Brasil" ? targetCity : "");
+  if (locationQuery) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask": "places.location",
+        },
+        body: JSON.stringify({
+          textQuery: locationQuery,
+          languageCode: "pt-BR",
+          regionCode: "BR",
+          maxResultCount: 1,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const pLat = Number(data?.places?.[0]?.location?.latitude);
+        const pLng = Number(data?.places?.[0]?.location?.longitude);
+        if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
+          return { lat: pLat, lng: pLng };
+        }
+      }
+    } catch {
+      // ignora
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -257,19 +510,28 @@ function buildFallbackDemandReport(params: {
     buyerIntent = "Cuidado recorrente e agendamento local";
   }
 
-  const baseVariations = [
-    `troca de ${keyword}`,
-    `${keyword} preço`,
-    `melhor ${keyword}`,
-    `${keyword} perto de mim`,
-    `${keyword} orçamento whatsapp`,
+  const { baseService, shortLocation } = extractBaseServiceAndLocation(
+    keyword,
+    params.city
+  );
+  const locSuffix = shortLocation ? ` ${shortLocation}` : "";
+
+  const naturalTemplates = [
+    `troca de ${baseService}${locSuffix}`,
+    `oficina especializada em ${baseService}${locSuffix}`,
+    `conserto de ${baseService}${locSuffix}`,
+    `manutenção de ${baseService}${locSuffix}`,
+    `mecânica ${baseService}${locSuffix}`,
+    `revisão de ${baseService}${locSuffix}`,
   ];
 
   const mergedKeywords = Array.from(
-    new Set([...googleSuggestTerms, ...baseVariations])
-  )
-    .filter((k) => normalizeText(k) !== lower)
-    .slice(0, 5);
+    new Set(
+      [...googleSuggestTerms, ...naturalTemplates]
+        .map((k) => sanitizeRelatedKeyword(k))
+        .filter((k): k is string => Boolean(k) && normalizeText(k) !== lower)
+    )
+  ).slice(0, 5);
 
   const missedOpportunitiesMonthly = `~${minTop3} a ${maxTop3} cliques/mês vão para o Top 3`;
 
@@ -374,7 +636,7 @@ REGRAS ESTRITAS:
 5. "missedOpportunitiesMonthly": estimativa comercial de clientes/cliques mensais absorvidos pelos 3 primeiros colocados no Maps (ex: "~170 a 260 cliques/mês vão para o Top 3").
 6. "ambiguityWarning": verifique os nomes dos Top 10 estabelecimentos retornados pelo Google Maps acima. Se a maioria NÃO pertencer ao nicho "${businessNiche || "Negócio Local"}" (por exemplo, pesquisar "disco taguatinga" numa oficina mecânica e o Maps retornar lojas de vinil/música ou restaurantes), preencha com um aviso curto sugerindo o termo correto entre aspas simples (ex: "Termo amplo: tente 'disco de freio taguatinga' para ver concorrentes automotivos"). Se os concorrentes forem do mesmo nicho, retorne null.
 7. "suggestedCorrectedQuery": se ambiguityWarning for preenchido, informe APENAS o termo corrigido curto pronto para busca (ex: "disco de freio taguatinga"); caso contrário, null.
-8. "relatedKeywords": array com EXATAMENTE 5 termos locais de alta conversão em PT-BR para esta cidade/região (ex: "troca de disco de freio taguatinga", "pastilha e disco de freio taguatinga df").
+8. "relatedKeywords": array com EXATAMENTE 5 termos locais naturais e de alta conversão em PT-BR a partir do SERVIÇO BASE + BAIRRO/CIDADE (ex: para embreagem em Taguatinga: ["troca de embreagem taguatinga", "oficina especializada em embreagem taguatinga", "conserto de embreagem taguatinga df", "kit embreagem instalado taguatinga", "mecânica câmbio e embreagem taguatinga"]). PROIBIDO incluir "perto de mim", "próximo a mim", "aqui perto" ou repetir palavras consecutivas/redundantes (ex: nunca escreva "troca de trocar").
 
 FORMATO EXATO DO JSON:
 {
@@ -427,10 +689,15 @@ FORMATO EXATO DO JSON:
       : [];
 
     const mergedRelated = Array.from(
-      new Set([...rawRelated, ...googleSuggestTerms, ...fallback.relatedKeywords])
-    )
-      .filter((k) => normalizeText(k) !== normalizeText(keyword))
-      .slice(0, 5);
+      new Set(
+        [...rawRelated, ...googleSuggestTerms, ...fallback.relatedKeywords]
+          .map((k) => sanitizeRelatedKeyword(k))
+          .filter(
+            (k): k is string =>
+              Boolean(k) && normalizeText(k) !== normalizeText(keyword)
+          )
+      )
+    ).slice(0, 5);
 
     const missedOpportunitiesMonthly =
       typeof parsed?.missedOpportunitiesMonthly === "string" &&
@@ -586,7 +853,40 @@ export async function POST(request: Request) {
         "Oficina Mecânica / Negócio Local"
     ).trim();
 
-    // 3. Executa em paralelo: Google Places Text Search (Top 20) + Google Suggest Brasil
+    // 2.5 Normaliza query removendo expressões relativas ("perto de mim", "aqui perto", etc.)
+    //     e resolve coordenadas (lat, lng) do estabelecimento/cidade para locationBias de 10 km
+    const normalizedSearchQuery = normalizePlacesSearchQuery(keyword);
+    const storeCoords = await resolveStoreCoordinates({
+      apiKey,
+      tenantData,
+      profileData,
+      targetPlaceId,
+      targetStoreAddress,
+      targetCity,
+    });
+
+    const buildPlacesBody = (queryText: string) => {
+      const payload: Record<string, any> = {
+        textQuery: queryText,
+        languageCode: "pt-BR",
+        regionCode: "BR",
+        maxResultCount: 20,
+      };
+      if (storeCoords) {
+        payload.locationBias = {
+          circle: {
+            center: {
+              latitude: storeCoords.lat,
+              longitude: storeCoords.lng,
+            },
+            radius: 10000.0,
+          },
+        };
+      }
+      return JSON.stringify(payload);
+    };
+
+    // 3. Executa em paralelo: Google Places Text Search (Top 20 com locationBias 10km) + Google Suggest Brasil
     const [placesRes, suggestResult] = await Promise.all([
       fetch("https://places.googleapis.com/v1/places:searchText", {
         method: "POST",
@@ -596,14 +896,9 @@ export async function POST(request: Request) {
           "X-Goog-FieldMask":
             "places.id,places.displayName,places.rating,places.userRatingCount",
         },
-        body: JSON.stringify({
-          textQuery: keyword,
-          languageCode: "pt-BR",
-          regionCode: "BR",
-          maxResultCount: 20,
-        }),
+        body: buildPlacesBody(normalizedSearchQuery),
       }),
-      fetchGoogleBrasilSuggestions(keyword),
+      fetchGoogleBrasilSuggestions(normalizedSearchQuery),
     ]);
 
     if (!placesRes.ok) {
@@ -624,9 +919,43 @@ export async function POST(request: Request) {
     }
 
     const placesJson = await placesRes.json();
-    const rawPlaces: any[] = Array.isArray(placesJson?.places)
+    let rawPlaces: any[] = Array.isArray(placesJson?.places)
       ? placesJson.places.slice(0, 20)
       : [];
+
+    // Se a query literal com verbo inicial ("trocar ...", "consertar ...") retornou poucos resultados (<= 2),
+    // consulta automaticamente com "oficina ..." mantendo o mesmo locationBias de 10 km para refletir concorrentes reais.
+    if (
+      rawPlaces.length <= 2 &&
+      /^(trocar|troca\s+de|consertar|conserto\s+de|reparar|reparo\s+de)\s+/i.test(
+        normalizedSearchQuery
+      )
+    ) {
+      const broaderQuery = normalizedSearchQuery.replace(
+        /^(trocar|troca\s+de|consertar|conserto\s+de|reparar|reparo\s+de)\s+/i,
+        "oficina "
+      );
+      try {
+        const retryRes = await fetch("https://places.googleapis.com/v1/places:searchText", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": apiKey,
+            "X-Goog-FieldMask":
+              "places.id,places.displayName,places.rating,places.userRatingCount",
+          },
+          body: buildPlacesBody(broaderQuery),
+        });
+        if (retryRes.ok) {
+          const retryJson = await retryRes.json().catch(() => null);
+          if (Array.isArray(retryJson?.places) && retryJson.places.length > rawPlaces.length) {
+            rawPlaces = retryJson.places.slice(0, 20);
+          }
+        }
+      } catch {
+        // mantém resultado original
+      }
+    }
 
     // 4. Localiza a posição exata da loja do cliente (1..20 ou null se fora do Top 20)
     let foundPosition: number | null = null;
@@ -700,7 +1029,7 @@ export async function POST(request: Request) {
         return null;
       })(),
       buildRegionalDemandReport({
-        keyword,
+        keyword: normalizedSearchQuery,
         city: targetCity,
         storeAddress: targetStoreAddress,
         businessNiche: targetBusinessNiche,
