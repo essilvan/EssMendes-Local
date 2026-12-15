@@ -335,58 +335,105 @@ export function ExecutiveReportPrintModal({
             )}
           </div>
 
-          {/* Resumo de Demanda & Volume de Busca Regional (para o dono da oficina) */}
-          {demandReport && (
-            <div className="executive-print-break-inside-avoid rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-black uppercase tracking-wider text-indigo-950">
-                  Demanda &amp; Volume de Busca na Região — &ldquo;{monitoredKeyword}&rdquo;
-                </p>
-                <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
-                  Estimativa Regional
-                </span>
-              </div>
+          {/* Inteligência de Demanda & Volume de Busca Regional (apresentação comercial) */}
+          {demandReport && (() => {
+            const pdfOutsideTop3 =
+              !ranking || ranking.position === null || ranking.position > 3;
+            const pdfScore = Number.isFinite(demandReport.demandScore)
+              ? Math.max(0, Math.min(100, demandReport.demandScore))
+              : 55;
+            const pdfDemandLabel =
+              demandReport.demandLabel ||
+              (demandReport.demandLevel === "Alta"
+                ? "Alta Procura"
+                : demandReport.demandLevel === "Média"
+                ? "Procura Moderada"
+                : "Nicho Específico");
+            const pdfMissed =
+              demandReport.missedOpportunitiesMonthly ||
+              demandReport.top3TrafficShare;
 
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-[10px] font-bold uppercase text-slate-500">
-                    Buscas Estimadas / Mês
+            return (
+              <div className="executive-print-break-inside-avoid rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-black uppercase tracking-wider text-indigo-950">
+                    Inteligência de Demanda &amp; Volume de Busca — &ldquo;{monitoredKeyword}&rdquo;
                   </p>
-                  <p className="mt-1 text-sm font-black text-slate-900">
-                    {demandReport.estimatedMonthlySearches}
-                  </p>
+                  <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                    Estimativa Regional • Força {pdfScore}/100
+                  </span>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-[10px] font-bold uppercase text-slate-500">
-                    Nível de Procura &amp; Intenção
-                  </p>
-                  <p className="mt-1 text-xs font-extrabold text-slate-900">
-                    {demandReport.demandLevel} — {demandReport.buyerIntent}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3">
-                  <p className="text-[10px] font-bold uppercase text-emerald-800">
-                    Potencial no Top 3
-                  </p>
-                  <p className="mt-1 text-xs font-black text-emerald-950">
-                    {demandReport.top3TrafficShare}
-                  </p>
-                </div>
-              </div>
-
-              {demandReport.relatedKeywords &&
-                demandReport.relatedKeywords.length > 0 && (
-                  <p className="text-[11px] text-slate-700">
-                    <strong className="text-slate-900">
-                      Buscas relacionadas na região:
-                    </strong>{" "}
-                    {demandReport.relatedKeywords.join(" • ")}
+                {demandReport.ambiguityWarning && (
+                  <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+                    ⚠ {demandReport.ambiguityWarning}
                   </p>
                 )}
-            </div>
-          )}
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase text-slate-500">
+                      Volume Estimado / Mês
+                    </p>
+                    <p className="text-sm font-black text-slate-900">
+                      {demandReport.estimatedMonthlySearches}
+                    </p>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-indigo-600"
+                        style={{ width: `${pdfScore}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-200 bg-white p-3">
+                    <p className="text-[10px] font-bold uppercase text-slate-500">
+                      Intenção &amp; Procura
+                    </p>
+                    <p className="mt-1 text-xs font-extrabold text-slate-900">
+                      {pdfDemandLabel}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-600">
+                      {demandReport.buyerIntent}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`rounded-lg border p-3 ${
+                      pdfOutsideTop3
+                        ? "border-amber-300 bg-amber-50/90"
+                        : "border-emerald-200 bg-emerald-50/80"
+                    }`}
+                  >
+                    <p
+                      className={`text-[10px] font-bold uppercase ${
+                        pdfOutsideTop3 ? "text-amber-900" : "text-emerald-800"
+                      }`}
+                    >
+                      Impacto Comercial
+                    </p>
+                    <p
+                      className={`mt-1 text-xs font-black ${
+                        pdfOutsideTop3 ? "text-amber-950" : "text-emerald-950"
+                      }`}
+                    >
+                      {pdfMissed}
+                    </p>
+                  </div>
+                </div>
+
+                {demandReport.relatedKeywords &&
+                  demandReport.relatedKeywords.length > 0 && (
+                    <p className="text-[11px] text-slate-700">
+                      <strong className="text-slate-900">
+                        Buscas relacionadas na região:
+                      </strong>{" "}
+                      {demandReport.relatedKeywords.join(" • ")}
+                    </p>
+                  )}
+              </div>
+            );
+          })()}
 
           {competitors.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-600">

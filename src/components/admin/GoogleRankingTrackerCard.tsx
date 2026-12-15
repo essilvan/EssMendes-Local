@@ -11,6 +11,8 @@ import {
   Star,
   Loader2,
   AlertCircle,
+  AlertTriangle,
+  ArrowRight,
   Clock,
   CheckCircle2,
   BarChart3,
@@ -298,128 +300,220 @@ export function GoogleRankingTrackerCard({
         </div>
       )}
 
-      {/* Relatório de Demanda & Volume de Busca na Região */}
-      {demandReport && (
-        <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/40 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
-                <BarChart3 className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
-                  Demanda &amp; Volume de Busca na Região
-                </h3>
-              </div>
-            </div>
+      {/* Inteligência de Demanda & Volume de Busca */}
+      {demandReport && (() => {
+        const isOutsideTop3 =
+          !latestRanking ||
+          latestRanking.position === null ||
+          latestRanking.position > 3;
+        const score = Number.isFinite(demandReport.demandScore)
+          ? Math.max(0, Math.min(100, demandReport.demandScore))
+          : 55;
+        const demandLabel =
+          demandReport.demandLabel ||
+          (demandReport.demandLevel === "Alta"
+            ? "Alta Procura"
+            : demandReport.demandLevel === "Média"
+            ? "Procura Moderada"
+            : "Nicho Específico");
+        const missedOpportunities =
+          demandReport.missedOpportunitiesMonthly ||
+          demandReport.top3TrafficShare;
+        const correctedQuery =
+          demandReport.suggestedCorrectedQuery ||
+          demandReport.ambiguityWarning?.match(/['"“]([^'"”]{4,80})['"”]/)?.[1] ||
+          null;
 
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
-                Estimativa Regional
-              </span>
-              {demandReport.googleSuggestActive && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                  <Sparkles className="h-2.5 w-2.5" />
-                  <span>Sugestões ativas no Google</span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* 3 Indicadores Comerciais */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {/* Indicador 1: Buscas Estimadas / Mês */}
-            <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                  Buscas Estimadas / Mês
-                </span>
-                <Search className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
-              </div>
-              <p className="text-base sm:text-lg font-black text-slate-900 leading-tight">
-                {demandReport.estimatedMonthlySearches}
-              </p>
-              <span className="inline-block rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                Estimativa Regional
-              </span>
-            </div>
-
-            {/* Indicador 2: Nível de Procura & Intenção */}
-            <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                  Nível de Procura &amp; Intenção
-                </span>
-                <Flame
-                  className={`h-3.5 w-3.5 shrink-0 ${
-                    demandReport.demandLevel === "Alta"
-                      ? "text-emerald-600"
-                      : demandReport.demandLevel === "Média"
-                      ? "text-amber-500"
-                      : "text-slate-400"
-                  }`}
-                />
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
-                    demandReport.demandLevel === "Alta"
-                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                      : demandReport.demandLevel === "Média"
-                      ? "bg-amber-100 text-amber-800 border border-amber-200"
-                      : "bg-slate-100 text-slate-700 border border-slate-200"
-                  }`}
-                >
-                  {demandReport.demandLevel}
-                </span>
-              </div>
-              <p className="text-xs font-semibold text-slate-700 leading-snug">
-                {demandReport.buyerIntent}
-              </p>
-            </div>
-
-            {/* Indicador 3: Potencial Capturado pelo Top 3 */}
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 shadow-2xs space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                  Potencial Capturado pelo Top 3
-                </span>
-                <Target className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
-              </div>
-              <p className="text-sm sm:text-base font-black text-emerald-950 leading-snug">
-                {demandReport.top3TrafficShare}
-              </p>
-              <p className="text-[10px] font-semibold text-emerald-700">
-                Oportunidade direta no topo do Google Maps
-              </p>
-            </div>
-          </div>
-
-          {/* Pílulas clicáveis de Buscas Relacionadas na Região */}
-          {demandReport.relatedKeywords &&
-            demandReport.relatedKeywords.length > 0 && (
-              <div className="space-y-1.5 pt-1 border-t border-indigo-100">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                  Buscas Relacionadas na Região (clique para verificar posição):
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {demandReport.relatedKeywords.map((term, idx) => (
-                    <button
-                      key={`${term}-${idx}`}
-                      type="button"
-                      disabled={isChecking}
-                      onClick={() => handleCheckRanking(undefined, term)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white hover:bg-indigo-600 hover:text-white hover:border-indigo-600 px-3 py-1 text-[11px] font-bold text-indigo-900 shadow-2xs transition cursor-pointer disabled:opacity-50"
-                    >
-                      <Search className="h-3 w-3 opacity-70" />
-                      <span>{term}</span>
-                    </button>
-                  ))}
+        return (
+          <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/40 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+                  <BarChart3 className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                    Inteligência de Demanda &amp; Volume de Busca
+                  </h3>
                 </div>
               </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
+                  Estimativa Regional
+                </span>
+                {demandReport.googleSuggestActive && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                    <Sparkles className="h-2.5 w-2.5" />
+                    <span>
+                      {demandReport.googleSuggestExactMatch
+                        ? "Termo ativo no Google Suggest"
+                        : "Sugestões ativas no Google"}
+                    </span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Alerta de Ambiguidade com botão de 1 clique para termo corrigido */}
+            {demandReport.ambiguityWarning && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                  <span className="font-semibold leading-snug">
+                    {demandReport.ambiguityWarning}
+                  </span>
+                </div>
+                {correctedQuery && (
+                  <button
+                    type="button"
+                    disabled={isChecking}
+                    onClick={() => handleCheckRanking(undefined, correctedQuery)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-2xs transition cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    <span>Pesquisar &ldquo;{correctedQuery}&rdquo;</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             )}
-        </div>
-      )}
+
+            {/* 3 Indicadores Orientados a Vendas */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {/* Card 1: Volume Estimado/Mês + Estimativa Regional + Barra do demandScore */}
+              <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Volume Estimado / Mês
+                  </span>
+                  <span className="rounded-md bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[9px] font-bold text-indigo-700">
+                    Estimativa Regional
+                  </span>
+                </div>
+                <p className="text-base sm:text-lg font-black text-slate-900 leading-tight">
+                  {demandReport.estimatedMonthlySearches}
+                </p>
+                <div className="space-y-1 pt-0.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+                    <span>Força da Demanda</span>
+                    <span className="text-slate-800">{score}/100</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        score >= 68
+                          ? "bg-emerald-500"
+                          : score >= 42
+                          ? "bg-amber-500"
+                          : "bg-indigo-500"
+                      }`}
+                      style={{ width: `${score}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Intenção de Compra & Nível de Procura */}
+              <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Intenção &amp; Nível de Procura
+                  </span>
+                  <Flame
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      demandLabel === "Alta Procura"
+                        ? "text-emerald-600"
+                        : demandLabel === "Procura Moderada"
+                        ? "text-amber-500"
+                        : "text-indigo-500"
+                    }`}
+                  />
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold border ${
+                      demandLabel === "Alta Procura"
+                        ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                        : demandLabel === "Procura Moderada"
+                        ? "bg-amber-100 text-amber-800 border-amber-200"
+                        : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                    }`}
+                  >
+                    {demandLabel}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-slate-700 leading-snug">
+                  {demandReport.buyerIntent}
+                </p>
+              </div>
+
+              {/* Card 3: Impacto Comercial (destacado quando fora do Top 3) */}
+              <div
+                className={`rounded-xl border p-3.5 shadow-2xs space-y-1.5 ${
+                  isOutsideTop3
+                    ? "border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50/70 ring-1 ring-amber-300/60"
+                    : "border-emerald-200 bg-emerald-50/70"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[10px] font-extrabold uppercase tracking-wider ${
+                      isOutsideTop3 ? "text-amber-900" : "text-emerald-800"
+                    }`}
+                  >
+                    Impacto Comercial
+                  </span>
+                  <Target
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      isOutsideTop3 ? "text-amber-700" : "text-emerald-700"
+                    }`}
+                  />
+                </div>
+                <p
+                  className={`text-sm sm:text-base font-black leading-snug ${
+                    isOutsideTop3 ? "text-amber-950" : "text-emerald-950"
+                  }`}
+                >
+                  {missedOpportunities}
+                </p>
+                <p
+                  className={`text-[10px] font-bold ${
+                    isOutsideTop3 ? "text-amber-800" : "text-emerald-700"
+                  }`}
+                >
+                  {isOutsideTop3
+                    ? "Oportunidade imediata: sua empresa está fora do Top 3"
+                    : "Excelente: sua empresa já disputa os cliques do Top 3"}
+                </p>
+              </div>
+            </div>
+
+            {/* Pílulas clicáveis de Buscas Relacionadas na Região */}
+            {demandReport.relatedKeywords &&
+              demandReport.relatedKeywords.length > 0 && (
+                <div className="space-y-1.5 pt-1 border-t border-indigo-100">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Buscas Relacionadas na Região (clique para verificar posição):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {demandReport.relatedKeywords.map((term, idx) => (
+                      <button
+                        key={`${term}-${idx}`}
+                        type="button"
+                        disabled={isChecking}
+                        onClick={() => handleCheckRanking(undefined, term)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white hover:bg-indigo-600 hover:text-white hover:border-indigo-600 px-3 py-1 text-[11px] font-bold text-indigo-900 shadow-2xs transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Search className="h-3 w-3 opacity-70" />
+                        <span>{term}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+          </div>
+        );
+      })()}
 
       {/* Resultado da Posição + Top 3 Concorrentes */}
       {latestRanking ? (

@@ -8,12 +8,77 @@ export const maxDuration = 30;
 
 export interface RegionalDemandReport {
   estimatedMonthlySearches: string;
+  demandScore: number;
+  demandLabel: "Alta Procura" | "Procura Moderada" | "Nicho Específico";
   demandLevel: "Alta" | "Média" | "Baixa";
   buyerIntent: string;
+  missedOpportunitiesMonthly: string;
   top3TrafficShare: string;
+  ambiguityWarning?: string | null;
+  suggestedCorrectedQuery?: string | null;
   relatedKeywords: string[];
   googleSuggestActive: boolean;
+  googleSuggestExactMatch: boolean;
   googleSuggestTerms: string[];
+  fromCache?: boolean;
+}
+
+const DEMAND_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
+
+interface CachedDemandEntry {
+  report: RegionalDemandReport;
+  expiresAt: number;
+}
+
+const globalForDemandCache = globalThis as unknown as {
+  __essmendesRegionalDemandCache?: Map<string, CachedDemandEntry>;
+};
+
+const regionalDemandMemoryCache: Map<string, CachedDemandEntry> =
+  globalForDemandCache.__essmendesRegionalDemandCache || new Map();
+globalForDemandCache.__essmendesRegionalDemandCache = regionalDemandMemoryCache;
+
+function buildDemandCacheKey(query: string, city: string): string {
+  const normQuery = String(query || "").toLowerCase().trim().replace(/\s+/g, " ");
+  const normCity = String(city || "brasil").toLowerCase().trim().replace(/\s+/g, " ");
+  return `${normQuery}::${normCity}`;
+}
+
+function getCachedDemandReport(cacheKey: string): RegionalDemandReport | null {
+  const entry = regionalDemandMemoryCache.get(cacheKey);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    regionalDemandMemoryCache.delete(cacheKey);
+    return null;
+  }
+  return { ...entry.report, fromCache: true };
+}
+
+function setCachedDemandReport(cacheKey: string, report: RegionalDemandReport): void {
+  if (regionalDemandMemoryCache.size > 500) {
+    const firstKey = regionalDemandMemoryCache.keys().next().value;
+    if (firstKey) regionalDemandMemoryCache.delete(firstKey);
+  }
+  regionalDemandMemoryCache.set(cacheKey, {
+    report,
+    expiresAt: Date.now() + DEMAND_CACHE_TTL_MS,
+  });
+}
+
+function extractCityFromAddress(address?: string | null, fallbackCity?: string | null): string {
+  if (fallbackCity && fallbackCity.trim().length >= 2) {
+    return fallbackCity.trim();
+  }
+  const clean = String(address || "").trim();
+  if (!clean) return "Brasil";
+  const parts = clean
+    .split(/[-–,]/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 3 && !/^\d{5}-?\d{3}$/.test(p) && !/^brasil$/i.test(p));
+  if (parts.length >= 2) {
+    return `${parts[parts.length - 2]} - ${parts[parts.length - 1]}`.slice(0, 60);
+  }
+  return parts[0]?.slice(0, 60) || "Brasil";
 }
 
 export interface RankingCompetitor {
@@ -64,13 +129,17 @@ function namesMatch(candidateName: string, targetName: string): boolean {
 }
 
 /**
- * Consulta o endpoint público de sugestões do Google Brasil para coletar buscas relacionadas reais.
+ * Consulta o endpoint público de sugestões do Google Brasil:
+ * verifica se o termo exato aparece nas sugestões reais e coleta até 6 variações relacionadas da região.
  */
-async function fetchGoogleBrasilSuggestions(query: string): Promise<string[]> {
+async function fetchGoogleBrasilSuggestions(query: string): Promise<{
+  exactMatch: boolean;
+  suggestions: string[];
+}> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=pt-BR&gl=br&q=${encodeURIComponent(
+    const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=pt-BR&gl=br&ie=utf-8&oe=utf-8&q=${encodeURIComponent(
       query
     )}`;
     const res = await fetch(url, {
@@ -82,179 +151,274 @@ async function fetchGoogleBrasilSuggestions(query: string): Promise<string[]> {
         Accept: "application/json, text/plain, */*",
       },
     });
-    if (!res.ok) return [];
+    if (!res.ok) return { exactMatch: false, suggestions: [] };
     const data = await res.json().catch(() => null);
     const rawList: unknown[] = Array.isArray(data) && Array.isArray(data[1]) ? data[1] : [];
     const normalizedQuery = normalizeText(query);
+    let exactMatch = false;
     const unique: string[] = [];
+
     for (const item of rawList) {
       if (typeof item !== "string") continue;
       const clean = item.trim();
-      if (!clean || normalizeText(clean) === normalizedQuery) continue;
-      if (!unique.some((u) => normalizeText(u) === normalizeText(clean))) {
+      if (!clean) continue;
+      const normItem = normalizeText(clean);
+      if (normItem === normalizedQuery) {
+        exactMatch = true;
+        continue;
+      }
+      if (!unique.some((u) => normalizeText(u) === normItem)) {
         unique.push(clean);
       }
-      if (unique.length >= 5) break;
+      if (unique.length >= 6) break;
     }
-    return unique;
+
+    return { exactMatch, suggestions: unique };
   } catch (err) {
     console.warn("[/api/check-ranking] Google Suggest indisponível:", err);
-    return [];
+    return { exactMatch: false, suggestions: [] };
   } finally {
     clearTimeout(timer);
   }
 }
 
 /**
- * Fallback determinístico de demanda regional baseado no volume real de concorrentes e avaliações no Top 20.
+ * Extrai termo sugerido entre aspas de uma mensagem de ambiguidade (para botão de 1 clique).
+ */
+function extractSuggestedQueryFromWarning(warning?: string | null): string | null {
+  if (!warning) return null;
+  const match = warning.match(/['"“]([^'"”]{4,80})['"”]/);
+  return match?.[1]?.trim() || null;
+}
+
+/**
+ * Fallback determinístico e calibrado de demanda regional baseado no Google Suggest + Top 20 + Top 5 reviews.
  */
 function buildFallbackDemandReport(params: {
   keyword: string;
+  city: string;
+  businessNiche: string;
+  googleSuggestExactMatch: boolean;
   googleSuggestTerms: string[];
   totalCompetitors: number;
+  top5ReviewsSum: number;
   totalTop20Reviews: number;
-  top3AvgReviews: number;
 }): RegionalDemandReport {
-  const { keyword, googleSuggestTerms, totalCompetitors, totalTop20Reviews, top3AvgReviews } =
-    params;
+  const {
+    keyword,
+    googleSuggestExactMatch,
+    googleSuggestTerms,
+    totalCompetitors,
+    top5ReviewsSum,
+  } = params;
 
-  const isHigh =
-    googleSuggestTerms.length >= 3 ||
-    totalTop20Reviews >= 1800 ||
-    top3AvgReviews >= 250;
-  const isMedium =
-    !isHigh &&
-    (googleSuggestTerms.length >= 1 ||
-      totalTop20Reviews >= 500 ||
-      totalCompetitors >= 10);
+  // Score calibrado (0..100) combinando Google Suggest + competitividade do Top 20 + volume de reviews do Top 5
+  let score = 22;
+  if (googleSuggestExactMatch) score += 22;
+  score += Math.min(googleSuggestTerms.length * 5, 22);
+  score += Math.min(Math.round((totalCompetitors / 20) * 16), 16);
+  if (top5ReviewsSum >= 2500) score += 18;
+  else if (top5ReviewsSum >= 1000) score += 14;
+  else if (top5ReviewsSum >= 400) score += 10;
+  else if (top5ReviewsSum >= 120) score += 6;
+  const demandScore = Math.max(15, Math.min(96, score));
 
-  const demandLevel: "Alta" | "Média" | "Baixa" = isHigh
-    ? "Alta"
-    : isMedium
-    ? "Média"
-    : "Baixa";
+  const demandLabel: "Alta Procura" | "Procura Moderada" | "Nicho Específico" =
+    demandScore >= 68
+      ? "Alta Procura"
+      : demandScore >= 42
+      ? "Procura Moderada"
+      : "Nicho Específico";
 
-  const minSearches = isHigh ? 320 : isMedium ? 140 : 60;
-  const maxSearches = isHigh ? 580 : isMedium ? 280 : 130;
-  const top3Clicks = Math.round(((minSearches + maxSearches) / 2) * 0.58);
+  const demandLevel: "Alta" | "Média" | "Baixa" =
+    demandLabel === "Alta Procura"
+      ? "Alta"
+      : demandLabel === "Procura Moderada"
+      ? "Média"
+      : "Baixa";
+
+  const minSearches =
+    demandScore >= 75 ? 320 : demandScore >= 60 ? 220 : demandScore >= 42 ? 120 : 50;
+  const maxSearches =
+    demandScore >= 75 ? 520 : demandScore >= 60 ? 370 : demandScore >= 42 ? 230 : 110;
+
+  const minTop3 = Math.round(minSearches * 0.62);
+  const maxTop3 = Math.round(maxSearches * 0.68);
 
   const lower = normalizeText(keyword);
-  let buyerIntent = "Procura local com intenção de orçamento";
+  let buyerIntent = "Procura comercial local com intenção de orçamento";
   if (/(freio|pastilha|disco|embreagem|guincho|socorro|bateria|pane)/.test(lower)) {
-    buyerIntent = "Urgência mecânica / troca imediata";
-  } else if (/(oleo|revisao|alinhamento|balanceamento|suspensao|ar condicionado|oficina|mecanica)/.test(lower)) {
-    buyerIntent = "Manutenção preventiva e reparo local";
+    buyerIntent = "Alta urgência — troca/reparo imediato";
+  } else if (/(oleo|revisao|alinhamento|balanceamento|suspensao|amortecedor|ar condicionado|oficina|mecanica)/.test(lower)) {
+    buyerIntent = "Manutenção preventiva e agendamento próximo";
   } else if (/(restaurante|bar|pizza|churrasco|cerveja)/.test(lower)) {
     buyerIntent = "Decisão rápida de consumo / ida ao local";
   } else if (/(pet|veterinar|banho|tosa)/.test(lower)) {
-    buyerIntent = "Cuidado recorrente e agendamento próximo";
+    buyerIntent = "Cuidado recorrente e agendamento local";
   }
 
   const baseVariations = [
+    `troca de ${keyword}`,
     `${keyword} preço`,
-    `${keyword} perto de mim`,
     `melhor ${keyword}`,
+    `${keyword} perto de mim`,
     `${keyword} orçamento whatsapp`,
-    `${keyword} aberto agora`,
   ];
 
   const mergedKeywords = Array.from(
     new Set([...googleSuggestTerms, ...baseVariations])
-  ).slice(0, 5);
+  )
+    .filter((k) => normalizeText(k) !== lower)
+    .slice(0, 5);
+
+  const missedOpportunitiesMonthly = `~${minTop3} a ${maxTop3} cliques/mês vão para o Top 3`;
 
   return {
     estimatedMonthlySearches: `${minSearches} a ${maxSearches} buscas/mês`,
+    demandScore,
+    demandLabel,
     demandLevel,
     buyerIntent,
-    top3TrafficShare: `~${top3Clicks} clientes/mês indo para os 3 primeiros`,
+    missedOpportunitiesMonthly,
+    top3TrafficShare: missedOpportunitiesMonthly,
+    ambiguityWarning: null,
+    suggestedCorrectedQuery: null,
     relatedKeywords: mergedKeywords,
-    googleSuggestActive: googleSuggestTerms.length > 0,
+    googleSuggestActive: googleSuggestExactMatch || googleSuggestTerms.length > 0,
+    googleSuggestExactMatch,
     googleSuggestTerms,
+    fromCache: false,
   };
 }
 
 /**
- * Análise de Demanda e Volume de Pesquisa Regional via Gemini usando termo, sugestões reais do Google e métricas do Top 20.
+ * Análise Estruturada e Determinística (temperature: 0.1) via Gemini com cache de 7 dias.
  */
 async function buildRegionalDemandReport(params: {
   keyword: string;
+  city: string;
   storeAddress: string;
+  businessNiche: string;
+  googleSuggestExactMatch: boolean;
   googleSuggestTerms: string[];
   rawPlaces: any[];
 }): Promise<RegionalDemandReport> {
-  const { keyword, storeAddress, googleSuggestTerms, rawPlaces } = params;
+  const {
+    keyword,
+    city,
+    storeAddress,
+    businessNiche,
+    googleSuggestExactMatch,
+    googleSuggestTerms,
+    rawPlaces,
+  } = params;
+
+  const cacheKey = buildDemandCacheKey(keyword, city);
+  const cached = getCachedDemandReport(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const totalTop20Reviews = rawPlaces.reduce(
     (sum, p) => sum + Number(p?.userRatingCount || 0),
     0
   );
-  const top3 = rawPlaces.slice(0, 3);
-  const top3AvgReviews =
-    top3.length > 0
-      ? Math.round(
-          top3.reduce((sum, p) => sum + Number(p?.userRatingCount || 0), 0) /
-            top3.length
-        )
-      : 0;
+  const top5 = rawPlaces.slice(0, 5);
+  const top5ReviewsSum = top5.reduce(
+    (sum, p) => sum + Number(p?.userRatingCount || 0),
+    0
+  );
+  const top10Names = rawPlaces
+    .slice(0, 10)
+    .map((p, idx) => `#${idx + 1} ${String(p?.displayName?.text || "Estabelecimento").trim()} (${Number(p?.userRatingCount || 0)} av.)`)
+    .join("; ");
 
   const fallback = buildFallbackDemandReport({
     keyword,
+    city,
+    businessNiche,
+    googleSuggestExactMatch,
     googleSuggestTerms,
     totalCompetitors: rawPlaces.length,
+    top5ReviewsSum,
     totalTop20Reviews,
-    top3AvgReviews,
   });
 
   if (!process.env.GEMINI_API_KEY) {
+    setCachedDemandReport(cacheKey, fallback);
     return fallback;
   }
 
-  const prompt = `Você é um analista sênior de SEO Local e Inteligência de Mercado do Google Brasil.
-Analise a demanda regional para o termo de busca abaixo e retorne ESTRITAMENTE um JSON válido em Português do Brasil (PT-BR).
+  const prompt = `Você é um analista sênior de SEO Local e Inteligência Comercial do Google Brasil.
+Analise os dados reais abaixo e retorne ESTRITAMENTE um JSON válido em Português do Brasil (PT-BR), com estimativas conservadoras, realistas e coerentes para apresentação comercial.
 
 DADOS REAIS COLETADOS:
 - Termo pesquisado: "${keyword}"
-- Endereço / Região de referência da empresa: "${storeAddress || "Brasil"}"
-- Sugestões reais ativas no Google Suggest Brasil (${googleSuggestTerms.length}): ${
+- Nicho/Segmento da empresa analisada: "${businessNiche || "Negócio Local"}"
+- Cidade / Região: "${city}" (Endereço completo: "${storeAddress || city}")
+- Termo exato presente no Google Suggest Brasil: ${googleSuggestExactMatch ? "SIM" : "NÃO"}
+- Sugestões reais do Google Suggest Brasil (${googleSuggestTerms.length}): ${
     googleSuggestTerms.length > 0
       ? googleSuggestTerms.join(" | ")
-      : "nenhuma sugestão exata retornada"
+      : "nenhuma sugestão retornada"
   }
-- Total de concorrentes retornados no Top 20 do Google Maps: ${rawPlaces.length}
-- Soma de avaliações no Top 20: ${totalTop20Reviews} avaliações (média do Top 3: ${top3AvgReviews} avaliações)
+- Total de concorrentes encontrados no Top 20 do Google Maps: ${rawPlaces.length}
+- Soma total de avaliações dos Top 5 concorrentes: ${top5ReviewsSum} avaliações (Soma Top 20: ${totalTop20Reviews})
+- Top 10 estabelecimentos retornados pelo Google Maps para este termo: ${top10Names || "nenhum"}
 
-REGRAS:
-1. "estimatedMonthlySearches": faixa realista e coerente de buscas mensais estimadas na região (ex: "260 a 420 buscas/mês"). Nunca use números absurdos nem zero.
-2. "demandLevel": exatamente uma das opções: "Alta", "Média" ou "Baixa".
-3. "buyerIntent": descrição curta e comercial da intenção do cliente (máx. 55 caracteres, ex: "Urgência mecânica / troca imediata").
-4. "top3TrafficShare": estimativa comercial de cliques/clientes mensais capturados pelos 3 primeiros colocados no Google Maps (ex: "~180 clientes/mês indo para os 3 primeiros").
-5. "relatedKeywords": array com 4 a 5 termos relacionados da região em PT-BR (misturando as sugestões reais do Google Suggest com variações locais de alta intenção comercial).
+REGRAS ESTRITAS:
+1. "estimatedMonthlySearches": faixa realista e conservadora de buscas/mês na região (ex: "240 a 390 buscas/mês"). Nunca inflacione nem use zero.
+2. "demandScore": inteiro de 0 a 100 representando a força da demanda local baseado no Google Suggest + competitividade do Top 20 + volume de avaliações do Top 5.
+3. "demandLabel": EXATAMENTE uma das opções: "Alta Procura", "Procura Moderada" ou "Nicho Específico".
+4. "buyerIntent": descrição curta e comercial da intenção do cliente (ex: "Alta urgência — troca/reparo imediato").
+5. "missedOpportunitiesMonthly": estimativa comercial de clientes/cliques mensais absorvidos pelos 3 primeiros colocados no Maps (ex: "~170 a 260 cliques/mês vão para o Top 3").
+6. "ambiguityWarning": verifique os nomes dos Top 10 estabelecimentos retornados pelo Google Maps acima. Se a maioria NÃO pertencer ao nicho "${businessNiche || "Negócio Local"}" (por exemplo, pesquisar "disco taguatinga" numa oficina mecânica e o Maps retornar lojas de vinil/música ou restaurantes), preencha com um aviso curto sugerindo o termo correto entre aspas simples (ex: "Termo amplo: tente 'disco de freio taguatinga' para ver concorrentes automotivos"). Se os concorrentes forem do mesmo nicho, retorne null.
+7. "suggestedCorrectedQuery": se ambiguityWarning for preenchido, informe APENAS o termo corrigido curto pronto para busca (ex: "disco de freio taguatinga"); caso contrário, null.
+8. "relatedKeywords": array com EXATAMENTE 5 termos locais de alta conversão em PT-BR para esta cidade/região (ex: "troca de disco de freio taguatinga", "pastilha e disco de freio taguatinga df").
 
 FORMATO EXATO DO JSON:
 {
   "estimatedMonthlySearches": "...",
-  "demandLevel": "Alta",
+  "demandScore": 72,
+  "demandLabel": "Alta Procura",
   "buyerIntent": "...",
-  "top3TrafficShare": "...",
-  "relatedKeywords": ["...", "...", "...", "..."]
+  "missedOpportunitiesMonthly": "...",
+  "ambiguityWarning": null,
+  "suggestedCorrectedQuery": null,
+  "relatedKeywords": ["...", "...", "...", "...", "..."]
 }`;
 
   try {
     const rawText = await generateContentWithGemini(prompt, {
-      temperature: 0.45,
-      maxOutputTokens: 512,
+      temperature: 0.1,
+      maxOutputTokens: 600,
       responseMimeType: "application/json",
-      timeoutMs: 8000,
+      timeoutMs: 9000,
     });
 
     const parsed = extractValidJson(rawText, {});
-    const rawLevel = String(parsed?.demandLevel || "").trim().toLowerCase();
-    const demandLevel: "Alta" | "Média" | "Baixa" = rawLevel.includes("alt")
-      ? "Alta"
-      : rawLevel.includes("baix")
-      ? "Baixa"
-      : rawLevel.includes("med") || rawLevel.includes("méd")
-      ? "Média"
-      : fallback.demandLevel;
+
+    const rawScore = Number(parsed?.demandScore);
+    const demandScore = Number.isFinite(rawScore)
+      ? Math.max(0, Math.min(100, Math.round(rawScore)))
+      : fallback.demandScore;
+
+    const rawLabel = String(parsed?.demandLabel || "").trim().toLowerCase();
+    const demandLabel: "Alta Procura" | "Procura Moderada" | "Nicho Específico" =
+      rawLabel.includes("alta")
+        ? "Alta Procura"
+        : rawLabel.includes("nicho") || rawLabel.includes("espec") || rawLabel.includes("baix")
+        ? "Nicho Específico"
+        : rawLabel.includes("moder") || rawLabel.includes("méd") || rawLabel.includes("med")
+        ? "Procura Moderada"
+        : fallback.demandLabel;
+
+    const demandLevel: "Alta" | "Média" | "Baixa" =
+      demandLabel === "Alta Procura"
+        ? "Alta"
+        : demandLabel === "Procura Moderada"
+        ? "Média"
+        : "Baixa";
 
     const rawRelated = Array.isArray(parsed?.relatedKeywords)
       ? parsed.relatedKeywords
@@ -263,34 +427,63 @@ FORMATO EXATO DO JSON:
       : [];
 
     const mergedRelated = Array.from(
-      new Set([...googleSuggestTerms, ...rawRelated, ...fallback.relatedKeywords])
+      new Set([...rawRelated, ...googleSuggestTerms, ...fallback.relatedKeywords])
     )
       .filter((k) => normalizeText(k) !== normalizeText(keyword))
       .slice(0, 5);
 
-    return {
+    const missedOpportunitiesMonthly =
+      typeof parsed?.missedOpportunitiesMonthly === "string" &&
+      parsed.missedOpportunitiesMonthly.trim().length >= 5
+        ? parsed.missedOpportunitiesMonthly.trim()
+        : fallback.missedOpportunitiesMonthly;
+
+    const ambiguityWarning =
+      typeof parsed?.ambiguityWarning === "string" &&
+      parsed.ambiguityWarning.trim().length >= 8 &&
+      parsed.ambiguityWarning.trim().toLowerCase() !== "null"
+        ? parsed.ambiguityWarning.trim()
+        : null;
+
+    const suggestedCorrectedQuery =
+      ambiguityWarning
+        ? (typeof parsed?.suggestedCorrectedQuery === "string" &&
+          parsed.suggestedCorrectedQuery.trim().length >= 3 &&
+          parsed.suggestedCorrectedQuery.trim().toLowerCase() !== "null"
+            ? parsed.suggestedCorrectedQuery.trim()
+            : extractSuggestedQueryFromWarning(ambiguityWarning))
+        : null;
+
+    const report: RegionalDemandReport = {
       estimatedMonthlySearches:
         typeof parsed?.estimatedMonthlySearches === "string" &&
         parsed.estimatedMonthlySearches.trim().length >= 5
           ? parsed.estimatedMonthlySearches.trim()
           : fallback.estimatedMonthlySearches,
+      demandScore,
+      demandLabel,
       demandLevel,
       buyerIntent:
         typeof parsed?.buyerIntent === "string" &&
         parsed.buyerIntent.trim().length >= 5
-          ? parsed.buyerIntent.trim().slice(0, 80)
+          ? parsed.buyerIntent.trim().slice(0, 90)
           : fallback.buyerIntent,
-      top3TrafficShare:
-        typeof parsed?.top3TrafficShare === "string" &&
-        parsed.top3TrafficShare.trim().length >= 5
-          ? parsed.top3TrafficShare.trim()
-          : fallback.top3TrafficShare,
+      missedOpportunitiesMonthly,
+      top3TrafficShare: missedOpportunitiesMonthly,
+      ambiguityWarning,
+      suggestedCorrectedQuery,
       relatedKeywords: mergedRelated.length >= 3 ? mergedRelated : fallback.relatedKeywords,
-      googleSuggestActive: googleSuggestTerms.length > 0,
+      googleSuggestActive: googleSuggestExactMatch || googleSuggestTerms.length > 0,
+      googleSuggestExactMatch,
       googleSuggestTerms,
+      fromCache: false,
     };
+
+    setCachedDemandReport(cacheKey, report);
+    return report;
   } catch (err) {
     console.warn("[/api/check-ranking] Fallback de demanda regional ativado:", err);
+    setCachedDemandReport(cacheKey, fallback);
     return fallback;
   }
 }
@@ -348,37 +541,53 @@ export async function POST(request: Request) {
 
     const supabase = createAdminClient();
 
-    // 2. Carrega dados oficiais da loja para matching preciso (place_id e nome)
+    // 2. Carrega dados oficiais da loja para matching preciso (place_id, nome, nicho e cidade/endereço)
     const [tenantRes, profileRes] = await Promise.all([
       supabase
         .from("tenants")
-        .select("id, name, google_place_id")
+        .select("*")
         .eq("id", storeId)
         .maybeSingle(),
       supabase
         .from("tenant_profiles")
-        .select("name, google_place_id, address")
+        .select("*")
         .eq("tenant_id", storeId)
         .maybeSingle(),
     ]);
 
+    const tenantData = (tenantRes.data || {}) as Record<string, any>;
+    const profileData = (profileRes.data || {}) as Record<string, any>;
+
     const targetPlaceId = normalizePlaceId(
       providedPlaceId ||
-        tenantRes.data?.google_place_id ||
-        profileRes.data?.google_place_id ||
+        tenantData.google_place_id ||
+        profileData.google_place_id ||
         ""
     );
     const targetStoreName =
       providedStoreName ||
-      tenantRes.data?.name ||
-      profileRes.data?.name ||
+      tenantData.name ||
+      profileData.name ||
       tenantCtx.tenant?.name ||
       "";
 
-    const targetStoreAddress = String(profileRes.data?.address || "").trim();
+    const targetStoreAddress = String(profileData.address || tenantData.address || "").trim();
+    const targetCity = extractCityFromAddress(
+      targetStoreAddress,
+      profileData.city || tenantData.city
+    );
+    const targetBusinessNiche = String(
+      tenantData.business_category ||
+        profileData.business_category ||
+        tenantData.category ||
+        profileData.category ||
+        tenantData.niche ||
+        tenantData.theme_niche ||
+        "Oficina Mecânica / Negócio Local"
+    ).trim();
 
     // 3. Executa em paralelo: Google Places Text Search (Top 20) + Google Suggest Brasil
-    const [placesRes, googleSuggestTerms] = await Promise.all([
+    const [placesRes, suggestResult] = await Promise.all([
       fetch("https://places.googleapis.com/v1/places:searchText", {
         method: "POST",
         headers: {
@@ -492,8 +701,11 @@ export async function POST(request: Request) {
       })(),
       buildRegionalDemandReport({
         keyword,
+        city: targetCity,
         storeAddress: targetStoreAddress,
-        googleSuggestTerms,
+        businessNiche: targetBusinessNiche,
+        googleSuggestExactMatch: suggestResult.exactMatch,
+        googleSuggestTerms: suggestResult.suggestions,
         rawPlaces,
       }),
     ]);
