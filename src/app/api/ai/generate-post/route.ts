@@ -57,6 +57,7 @@ export async function POST(request: Request) {
           niche: body.niche || body.businessCategory,
           excludeImageUrls: body.excludeImageUrls,
           variationNonce: body.variationNonce,
+          angleVariation: body.angleVariation,
         }),
         45000
       );

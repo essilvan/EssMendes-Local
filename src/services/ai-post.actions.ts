@@ -822,12 +822,12 @@ const NICHE_ILLUSTRATIVE_IMAGES: Record<
     {
       id: "auto-brakes-wheel",
       keywords: ["freio", "pastilha", "disco", "pinca", "fluido de freio"],
-      url: "https://images.unsplash.com/photo-1580273916550-e323be2ae537?auto=format&fit=crop&w=1280&q=80",
+      url: "https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-suspension-lift",
-      keywords: ["suspens", "amortecedor", "buchas", "pivo", "mola", "bandeja", "barulho"],
-      url: "https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?auto=format&fit=crop&w=1280&q=80",
+      keywords: ["suspens", "amortecedor", "buchas", "pivo", "bieleta", "mola", "bandeja", "barulho", "alinhamento"],
+      url: "https://images.unsplash.com/photo-1625047509168-a7026f36de04?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-scanner-diag",
@@ -842,7 +842,7 @@ const NICHE_ILLUSTRATIVE_IMAGES: Record<
     {
       id: "auto-ac-cooling",
       keywords: ["ar-condicionado", "ar condicionado", "cabine", "higieniza", "climatiza"],
-      url: "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1280&q=80",
+      url: "https://images.unsplash.com/photo-1530046339160-ce3e530c7d2f?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-radiator-engine",
@@ -1628,13 +1628,28 @@ function buildFallbackVisualPrompt(params: {
     .replace(/[\u0300-\u036f]/g, "");
 
   if (
+    combined.includes("suspensao") ||
+    combined.includes("amortecedor") ||
+    combined.includes("mola") ||
+    combined.includes("bandeja") ||
+    combined.includes("bucha") ||
+    combined.includes("pivo") ||
+    combined.includes("bieleta") ||
+    combined.includes("alinhamento") ||
+    combined.includes("balanceamento") ||
+    combined.includes("geometria")
+  ) {
+    return `Close-up realistic workshop photo of a car wheel suspension strut, coil spring, shock absorber and control arm bushings being inspected on a hydraulic lift in an auto repair shop, bright lighting, sharp focus, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+  }
+
+  if (
     combined.includes("freio") ||
     combined.includes("pastilha") ||
     combined.includes("disco") ||
     combined.includes("pinça") ||
     combined.includes("pinca")
   ) {
-    return `Bright, sharp realistic commercial photography of an automotive mechanic inspecting a car brake disc rotor and brake pads in a clean modern auto repair workshop, natural daylight, high detail, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    return `Close-up realistic workshop photo of a mechanic inspecting a car brake rotor disc and brake caliper on a lifted vehicle in a clean modern auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
   }
 
   if (
@@ -1644,25 +1659,16 @@ function buildFallbackVisualPrompt(params: {
     combined.includes("cambio") ||
     combined.includes("transmissao")
   ) {
-    return `Close-up realistic editorial photograph of an automotive clutch kit with pressure plate, friction disc, and release bearing being inspected by a mechanic next to a car transmission gearbox on a clean workbench, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    return `Close-up realistic workshop photo of an automotive clutch pressure plate, friction disc and gearbox components on a workbench in an auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
   }
 
   if (
     combined.includes("oleo") ||
     combined.includes("lubrificante") ||
-    combined.includes("filtro")
+    combined.includes("filtro") ||
+    combined.includes("motor")
   ) {
-    return `Close-up realistic editorial photograph of golden synthetic motor oil being poured smoothly into a clean car engine filler cap with a brand-new oil filter beside it in a bright modern workshop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
-  }
-
-  if (
-    combined.includes("suspensao") ||
-    combined.includes("amortecedor") ||
-    combined.includes("mola") ||
-    combined.includes("bandeja") ||
-    combined.includes("pivo")
-  ) {
-    return `Close-up realistic editorial photograph of a mechanic inspecting a car shock absorber strut, coil spring, and suspension control arm on a hydraulic vehicle lift in a bright modern auto center, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    return `Close-up realistic workshop photo of golden synthetic motor oil being poured into a car engine bay with new oil filter in a bright modern auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
   }
 
   if (
@@ -1671,16 +1677,7 @@ function buildFallbackVisualPrompt(params: {
     combined.includes("tensor") ||
     combined.includes("polia")
   ) {
-    return `Close-up realistic editorial photograph of an automotive mechanic inspecting a car engine timing belt, tensioner pulleys, and camshaft gears with precision tools in a clean bright repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
-  }
-
-  if (
-    combined.includes("alinhamento") ||
-    combined.includes("balanceamento") ||
-    combined.includes("pneu") ||
-    combined.includes("geometria")
-  ) {
-    return `Realistic editorial photograph of a modern 3D laser wheel alignment sensor mounted on a car alloy wheel and tire on an alignment rack in a clean high-tech auto center, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    return `Close-up realistic workshop photo of an automotive mechanic inspecting an open car engine timing belt, tensioner pulleys and camshaft gears with precision tools in a bright auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
   }
 
   if (
@@ -1690,7 +1687,7 @@ function buildFallbackVisualPrompt(params: {
     combined.includes("scanner") ||
     combined.includes("injecao")
   ) {
-    return `Close-up realistic editorial photograph of an automotive technician using a digital diagnostic scanner and multimeter connected to a car engine bay and battery terminals in a bright modern workshop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    return `Close-up realistic workshop photo of an automotive technician using a digital diagnostic scanner and multimeter connected to an open car engine bay and battery terminals in a bright modern auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
   }
 
   if (
@@ -1699,7 +1696,7 @@ function buildFallbackVisualPrompt(params: {
     combined.includes("higienizacao") ||
     combined.includes("cabine")
   ) {
-    return `Realistic editorial photograph of an automotive technician checking car air conditioning vents with a digital thermometer and replacing a clean cabin air filter inside a modern car interior, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    return `Close-up realistic workshop photo of an automotive technician servicing a car air conditioning compressor, manifold pressure gauges and cabin filter connected to an open engine bay in an auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
   }
 
   if (
@@ -1708,7 +1705,7 @@ function buildFallbackVisualPrompt(params: {
     combined.includes("superaquecimento") ||
     combined.includes("aditivo")
   ) {
-    return `Close-up realistic editorial photograph of a mechanic inspecting a car radiator coolant reservoir and cooling hoses under an open car hood with bright workshop lighting, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    return `Close-up realistic workshop photo of a mechanic inspecting an open car engine radiator cooling system, coolant reservoir and hoses in a bright modern auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
   }
 
   if (params.niche === "towing") {
@@ -1803,26 +1800,35 @@ async function buildFaithfulVisualPromptWithGemini(params: {
   const mandatoryNicheContext =
     NICHE_VISUAL_CONTEXT[params.niche] || NICHE_VISUAL_CONTEXT.general;
 
-  const builderInstruction = `You are an expert commercial photography art director.
+  const builderInstruction = `You are an expert automotive & commercial photography art director.
 Convert the following Portuguese blog post into a STRICT JSON object with two English fields:
-1. "visualPrompt": ONE single, hyper-specific English photography prompt (45 to 75 words) for Google Imagen / Gemini Image API.
+1. "visualPrompt": ONE single, hyper-specific English close-up technical photography prompt (50 to 80 words) for Google Imagen / Gemini Image API showing the EXACT mechanical part open or the technical repair service being actively performed.
 2. "searchQuery": ONE concise English photo search query (5 to 9 words) for stock photography APIs (Unsplash / Pexels).
 
 POST DATA:
 - Business Category / Niche: ${params.niche} (mandatory keywords: ${mandatoryNicheContext})
 - Article Title: ${params.title || "(not provided)"}
-- Article Content (first 500 chars): ${contentSnippet || "(not provided)"}
+- Article Content (first 700 chars): ${contentSnippet || "(not provided)"}
 - SEO Keywords: ${params.tags || "(not provided)"}
 - Composition & Lighting Direction (variation ${params.variationNonce}): ${params.chosenAngle}
 
-STRICT RULES:
-1. ALWAYS include the mandatory niche keywords (${mandatoryNicheContext}) combined with the exact physical automotive part/service from the article.
-   - Brakes example -> searchQuery: "car brake disc rotor replacement repair auto workshop"
-   - Oil change example -> searchQuery: "car oil change service mechanic pouring oil"
-   - Clutch example -> searchQuery: "car clutch repair mechanics garage"
-2. NEVER generate off-topic scenes (NO smartphones, NO cell phones, NO computers, NO electronics, NO abstract art, NO collages).
-3. ALWAYS specify horizontal 16:9 realistic photography, natural bright daylight, NO text, NO letters, NO watermarks, NO fake logos.
-4. Return ONLY valid JSON with keys "visualPrompt" and "searchQuery" in English.`;
+MANDATORY TECHNICAL COMPONENT RULES (CRITICAL):
+- NEVER describe an exterior parked car front view, car exterior bodywork, empty showroom, or idle parked car. ALWAYS focus tightly on the EXPOSED MECHANICAL PART or the MECHANIC PERFORMING THE TECHNICAL SERVICE.
+- If the post mentions suspensão / amortecedores / buchas / pivôs / bieletas / alinhamento:
+  MUST describe: "Close-up realistic workshop photo of a car wheel suspension strut, coil spring, shock absorber and control arm bushings being inspected on a hydraulic lift in an auto repair shop, bright lighting, sharp focus, 16:9, no text" (adapted with the requested camera angle/lighting variation).
+- If the post mentions freios / pastilha / disco:
+  MUST describe: "Close-up realistic workshop photo of a mechanic inspecting a car brake rotor disc and brake caliper on a lifted vehicle" (with workshop lighting and angle variation).
+- If the post mentions embreagem / câmbio:
+  MUST describe: "Close-up realistic workshop photo of an automotive clutch pressure plate, friction disc and gearbox components on a workbench".
+- If the post mentions troca de óleo / motor / filtros:
+  MUST describe: "Close-up realistic workshop photo of golden synthetic motor oil being poured into a car engine bay with new oil filter".
+- If the post mentions ar-condicionado / bateria / injeção / outros temas:
+  MUST describe the specific exposed component or diagnostic scanner/manifold equipment connected to an open car engine bay.
+
+STRICT NEGATIVE RULES:
+- Include mandatory niche keywords (${mandatoryNicheContext}).
+- NO parked car front view, NO exterior car beauty shot, NO smartphones, NO cell phones, NO electronics, NO abstract art, NO collages, NO text, NO letters, NO watermarks, NO fake logos.
+- Return ONLY valid JSON with keys "visualPrompt" and "searchQuery" in English.`;
 
   try {
     const rawResponse = await generateContentWithGemini(builderInstruction, {
@@ -2006,7 +2012,7 @@ async function generateImageWithGoogleOfficialApi(params: {
     "gemini-2.0-flash-exp-image-generation",
     "gemini-2.0-flash-exp",
   ];
-  const geminiPrompt = `Generate a single bright, sharp, realistic horizontal 16:9 commercial photograph with natural daylight, high detail, no text, no letters, no watermarks, no logos. Scene: ${visualPrompt}`;
+  const geminiPrompt = `Generate a single bright, sharp, realistic horizontal 16:9 close-up technical workshop photograph focusing on the exposed mechanical part or service being performed (never a parked car exterior front view). Natural bright lighting, high detail, no text, no letters, no watermarks, no logos. Scene: ${visualPrompt}`;
 
   for (const geminiModel of geminiImageModels) {
     const remainingMs = totalBudgetMs - (Date.now() - startedAt);
@@ -2027,7 +2033,7 @@ async function generateImageWithGoogleOfficialApi(params: {
           body: JSON.stringify({
             contents: [{ parts: [{ text: geminiPrompt }] }],
             generationConfig: {
-              responseModalities: ["IMAGE"],
+              responseModalities: ["TEXT", "IMAGE"],
             },
           }),
         }
@@ -2217,6 +2223,7 @@ export interface GeneratePostCoverImageInput {
   excludeImageUrls?: string[];
   realCatalogImageUrls?: string[];
   variationNonce?: string | number;
+  angleVariation?: string;
 }
 
 /**
@@ -2234,7 +2241,7 @@ export async function generatePostCoverImage(
 }> {
   try {
     const postTitle = (input.title || "").trim();
-    const postContent = (input.content || "").trim().slice(0, 500);
+    const postContent = (input.content || "").trim().slice(0, 700);
     const postKeywords = (input.keywords || input.tags || "").trim();
 
     if (!postTitle && !postContent) {
@@ -2256,12 +2263,14 @@ export async function generatePostCoverImage(
     const variationNonce = String(input.variationNonce || Date.now());
 
     const visualAngles = [
-      "macro close-up editorial shot focusing directly on the central subject, bright natural daylight, shallow depth of field",
-      "over-the-shoulder specialist hands-on action shot showing the exact component in sharp focus, crisp clean lighting",
-      "45-degree commercial photography angle highlighting texture and precision details, bright modern studio-grade lighting",
-      "clean eye-level documentary close-up with rich natural contrast and authentic environment in soft background blur",
+      "macro close-up technical shot focusing tightly on the exposed mechanical component, bright LED workshop lighting, shallow depth of field",
+      "over-the-shoulder mechanic hands-on repair shot with wrench/inspection tools on the exact part, crisp clean natural workshop light",
+      "low-angle under-lift inspection close-up showing the mechanical assembly in sharp focus, bright even overhead bay lighting",
+      "45-degree workbench/engine-bay technical photography angle highlighting metallic texture and precision details, crisp daylight contrast",
+      "side-profile documentary close-up of the technician testing the component with diagnostic tools, bright clean service bay background blur",
     ];
     const chosenAngle =
+      (input.angleVariation && input.angleVariation.trim()) ||
       visualAngles[Math.floor(Math.random() * visualAngles.length)];
 
     // 1. Tradução Semântica para Prompt Fotográfico + Termo de Busca Real em Inglês com contexto automotivo obrigatório
@@ -2412,6 +2421,7 @@ export async function generatePostCoverImageAction(input?: {
   niche?: string;
   excludeImageUrls?: string[];
   variationNonce?: string | number;
+  angleVariation?: string;
 }): Promise<{
   success: boolean;
   imageUrl?: string;
@@ -2440,6 +2450,7 @@ export async function generatePostCoverImageAction(input?: {
     tenantName: tenantContext.tenant?.name,
     excludeImageUrls: input?.excludeImageUrls,
     variationNonce: input?.variationNonce,
+    angleVariation: input?.angleVariation,
   });
 }
 

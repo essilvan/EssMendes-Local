@@ -314,6 +314,7 @@ export function PostsManager({
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const aiAngleIndexRef = useRef<number>(Math.floor(Math.random() * 5));
 
   const handleApplyPreset = (preset: {
     title: string;
@@ -453,7 +454,7 @@ export function PostsManager({
     if (isGeneratingImageAi || isUploadingPhoto || isPending) return;
 
     const cleanTitle = title.trim();
-    const cleanContent = content.trim().slice(0, 500);
+    const cleanContent = content.trim().slice(0, 700);
     const cleanTags = tags.trim();
 
     if (!cleanTitle && !cleanContent) {
@@ -480,6 +481,15 @@ export function PostsManager({
         )
       );
 
+      const anglePresets = [
+        "macro close-up technical shot focusing tightly on the exposed mechanical component, bright LED workshop lighting, shallow depth of field",
+        "over-the-shoulder mechanic hands-on repair shot with tools on the exact part, crisp natural workshop daylight",
+        "low-angle under-lift inspection close-up showing the mechanical assembly in sharp focus, bright even overhead bay lighting",
+        "45-degree workbench and engine-bay technical angle highlighting metallic texture and precision details, crisp daylight contrast",
+        "side-profile documentary close-up of technician inspecting the component with diagnostic tools, bright clean service bay blur",
+      ];
+      aiAngleIndexRef.current = (aiAngleIndexRef.current + 1) % anglePresets.length;
+      const angleVariation = anglePresets[aiAngleIndexRef.current];
       const variationNonce = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
       const response = await fetch("/api/ai/generate-post", {
@@ -496,6 +506,7 @@ export function PostsManager({
           niche: tenantNiche,
           excludeImageUrls,
           variationNonce,
+          angleVariation,
         }),
       });
 
