@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useTransition } from "react";
+import React, { useState, useRef, useTransition, useEffect, useCallback } from "react";
 import {
   createPostAction,
   updatePostAction,
@@ -9,7 +9,6 @@ import {
 } from "@/services/post.actions";
 import {
   generateLocalSeoPost,
-  generatePostCoverImageAction,
   uploadPostCoverPhotoAction,
 } from "@/services/ai-post.actions";
 import { createClient } from "@/lib/supabase/client";
@@ -30,8 +29,7 @@ import {
   EyeOff,
   Image as ImageIcon,
   Camera,
-  Wand2,
-  RefreshCw,
+  ClipboardPaste,
   X,
   Tag,
   Globe,
@@ -303,7 +301,7 @@ export function PostsManager({
   const [isLoading, setIsLoading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
-  const [isGeneratingImageAi, setIsGeneratingImageAi] = useState(false);
+  const [copiedCoverPrompt, setCopiedCoverPrompt] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -314,7 +312,6 @@ export function PostsManager({
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
-  const aiAngleIndexRef = useRef<number>(Math.floor(Math.random() * 5));
 
   const handleApplyPreset = (preset: {
     title: string;
@@ -448,176 +445,226 @@ export function PostsManager({
   };
 
   /**
-   * Opção A: Gerar / Trocar Imagem com IA 100% fiel ao Título + Conteúdo (500 chars) + Palavras-chave + Nicho
+   * Copia para a área de transferência um prompt fotográfico otimizado em PT-BR
+   * baseado no Título, Conteúdo e Palavras-chave atuais do formulário para colar no Gemini/Imagen.
    */
-  const handleGenerateCoverImageWithAi = async () => {
-    if (isGeneratingImageAi || isUploadingPhoto || isPending) return;
-
+  const handleCopyCoverPrompt = async () => {
     const cleanTitle = title.trim();
-    const cleanContent = content.trim().slice(0, 700);
+    const cleanContent = content.trim().replace(/\s+/g, " ");
     const cleanTags = tags.trim();
 
     if (!cleanTitle && !cleanContent) {
       setImageError(
-        'Preencha o título ou o conteúdo da publicação (ou clique em "Preencher Campos com IA") antes de gerar a imagem.'
+        'Preencha o título ou o conteúdo da publicação (ou clique em "Preencher Campos com IA") antes de copiar o prompt.'
       );
       return;
     }
 
-    setIsGeneratingImageAi(true);
     setImageError(null);
+    const contentSummary =
+      cleanContent.length > 240
+        ? `${cleanContent.slice(0, 240).trim()}...`
+        : cleanContent || cleanTitle;
+    const keywordsSuffix = cleanTags ? ` (palavras-chave: ${cleanTags})` : "";
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 42000);
+    const promptText = `Crie uma fotografia realista, horizontal (16:9), bem iluminada e sem nenhum texto escrito, ilustrando exatamente este serviço automotivo: ${
+      cleanTitle || "Serviço automotivo"
+    } - ${contentSummary}${keywordsSuffix}. Estilo foto editorial de oficina mecânica profissional, foco nítido na peça ou serviço.`;
 
     try {
-      const excludeImageUrls = Array.from(
-        new Set(
-          [
-            imageUrl,
-            ...sessionImages,
-            ...posts.map((p) => p.image_url || ""),
-          ].filter(Boolean)
-        )
-      );
-
-      const anglePresets = [
-        "macro close-up technical shot focusing tightly on the exposed mechanical component, bright LED workshop lighting, shallow depth of field",
-        "over-the-shoulder mechanic hands-on repair shot with tools on the exact part, crisp natural workshop daylight",
-        "low-angle under-lift inspection close-up showing the mechanical assembly in sharp focus, bright even overhead bay lighting",
-        "45-degree workbench and engine-bay technical angle highlighting metallic texture and precision details, crisp daylight contrast",
-        "side-profile documentary close-up of technician inspecting the component with diagnostic tools, bright clean service bay blur",
-      ];
-      aiAngleIndexRef.current = (aiAngleIndexRef.current + 1) % anglePresets.length;
-      const angleVariation = anglePresets[aiAngleIndexRef.current];
-      const variationNonce = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-      const response = await fetch("/api/ai/generate-post", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          action: "generate_image",
-          title: cleanTitle,
-          content: cleanContent,
-          keywords: cleanTags,
-          tags: cleanTags,
-          businessCategory: tenantNiche,
-          niche: tenantNiche,
-          excludeImageUrls,
-          variationNonce,
-          angleVariation,
-        }),
-      });
-
-      const res = await response.json().catch(() => null);
-
-      if (response.ok && res?.success && res?.imageUrl) {
-        const rawUrl: string = res.imageUrl;
-        const freshUrl = /[?&]v=/.test(rawUrl)
-          ? rawUrl
-          : `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}v=${Date.now()}`;
-
-        setImageUrl(freshUrl);
-        setSessionImages((prev) =>
-          Array.from(new Set([...prev, freshUrl]))
-        );
-        setFeedback({
-          type: "success",
-          message:
-            "✨ Nova imagem fotográfica fiel ao tema do artigo gerada com IA e aplicada na capa!",
-        });
-      } else {
-        setImageError(
-          res?.error ||
-            "Não foi possível gerar a imagem no momento. Tente novamente em alguns segundos."
-        );
-      }
-    } catch (err: any) {
-      setImageError(
-        err?.name === "AbortError"
-          ? "A geração da imagem demorou mais que o esperado. Clique novamente para tentar."
-          : "Não foi possível gerar a imagem no momento. Tente novamente em alguns segundos."
-      );
-    } finally {
-      clearTimeout(timeoutId);
-      setIsGeneratingImageAi(false);
+      await navigator.clipboard.writeText(promptText);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = promptText;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
     }
+
+    setCopiedCoverPrompt(true);
+    setTimeout(() => setCopiedCoverPrompt(false), 3500);
   };
 
   /**
-   * Opções B e C: Tirar Foto (Câmera) ou Escolher da Galeria
-   * Comprime via Canvas (máx 1280px, qualidade 0.75 WebP/JPEG) e faz upload direto
-   * para o bucket `establishment-photos` na pasta `posts/`.
+   * Função compartilhada de compressão inteligente via Canvas (máx 1280px, qualidade 0.75 WebP/JPEG)
+   * e upload direto para o bucket `establishment-photos` na pasta `posts/`.
+   * Utilizada por: Colar Imagem (Ctrl+V), Escolher da Galeria e Tirar Foto (Câmera).
+   */
+  const processAndUploadCoverImage = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        setImageError("Selecione ou cole uma imagem válida (JPG, PNG ou WebP).");
+        return;
+      }
+
+      setImageError(null);
+      setIsUploadingPhoto(true);
+
+      try {
+        // 1. Compressão client-side via Canvas (máx 1280px largura, qualidade 0.75 WebP/JPEG)
+        const { blob, ext, mimeType } = await compressImageViaCanvas(file, 1280, 0.75);
+        const randomHash = Math.random().toString(36).substring(2, 8);
+        const safeTenant = (tenantId || slug || "tenant").replace(/[^a-zA-Z0-9_-]/g, "_");
+        const uploadTs = Date.now();
+        const filePath = `posts/${safeTenant}-post-${uploadTs}-${randomHash}.${ext}`;
+
+        const compressedFile = new File([blob], `post-cover.${ext}`, {
+          type: mimeType,
+        });
+
+        // 2. Tenta upload direto para o bucket `establishment-photos` na pasta `posts/`
+        const supabase = createClient();
+        const { error: clientUploadError } = await supabase.storage
+          .from("establishment-photos")
+          .upload(filePath, compressedFile, {
+            contentType: mimeType,
+            cacheControl: "3600",
+            upsert: true,
+          });
+
+        if (!clientUploadError) {
+          const {
+            data: { publicUrl },
+          } = supabase.storage.from("establishment-photos").getPublicUrl(filePath);
+
+          if (publicUrl) {
+            setImageUrl(publicUrl);
+            return;
+          }
+        }
+
+        // 3. Fallback via Server Action autenticada (salva em `establishment-photos` -> `posts/`)
+        const uploadForm = new FormData();
+        uploadForm.append("file", compressedFile);
+        const serverRes = await uploadPostCoverPhotoAction(uploadForm);
+
+        if (serverRes.success && serverRes.imageUrl) {
+          setImageUrl(serverRes.imageUrl);
+        } else {
+          setImageError(
+            serverRes.error ||
+              clientUploadError?.message ||
+              "Não foi possível enviar a foto para o armazenamento."
+          );
+        }
+      } catch (err: any) {
+        console.error("[PostsManager] Erro ao comprimir/enviar foto:", err);
+        setImageError(err?.message || "Erro ao processar e enviar a foto.");
+      } finally {
+        setIsUploadingPhoto(false);
+        if (cameraInputRef.current) cameraInputRef.current.value = "";
+        if (galleryInputRef.current) galleryInputRef.current.value = "";
+      }
+    },
+    [slug, tenantId]
+  );
+
+  /**
+   * Handler de input file: Tirar Foto (Câmera) ou Escolher da Galeria
    */
   const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    await processAndUploadCoverImage(file);
+  };
 
-    if (!file.type.startsWith("image/")) {
-      setImageError("Selecione um arquivo de imagem válido (JPG, PNG ou WebP).");
+  /**
+   * Handler de evento `onPaste` (Ctrl+V) na área da Foto de Capa (e global enquanto o formulário está aberto)
+   */
+  const handleClipboardImagePaste = useCallback(
+    async (items: DataTransferItemList | null | undefined) => {
+      if (!items || isUploadingPhoto) return false;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type && item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            await processAndUploadCoverImage(file);
+            return true;
+          }
+        }
+      }
+      return false;
+    },
+    [isUploadingPhoto, processAndUploadCoverImage]
+  );
+
+  const handleCoverAreaPaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const handled = await handleClipboardImagePaste(e.clipboardData?.items);
+    if (handled) {
+      e.preventDefault();
+    }
+  };
+
+  /**
+   * Botão "Colar Imagem (Ctrl+V)" usando Clipboard API (`navigator.clipboard.read()`)
+   */
+  const handlePasteImageFromButton = async () => {
+    if (isUploadingPhoto || isPending) return;
+    setImageError(null);
+
+    if (typeof navigator === "undefined" || !navigator.clipboard?.read) {
+      setImageError(
+        "Seu navegador não permite leitura direta pelo botão. Clique na área da capa e pressione Ctrl+V para colar a imagem."
+      );
       return;
     }
 
-    setImageError(null);
-    setIsUploadingPhoto(true);
-
     try {
-      // 1. Compressão client-side via Canvas (máx 1280px largura, qualidade 0.75 WebP/JPEG)
-      const { blob, ext, mimeType } = await compressImageViaCanvas(file, 1280, 0.75);
-      const randomHash = Math.random().toString(36).substring(2, 8);
-      const safeTenant = (tenantId || slug || "tenant").replace(/[^a-zA-Z0-9_-]/g, "_");
-      const uploadTs = Date.now();
-      const filePath = `posts/${safeTenant}-post-${uploadTs}-${randomHash}.${ext}`;
+      const clipboardItems = await navigator.clipboard.read();
+      const supportedTypes = ["image/png", "image/jpeg", "image/webp"];
 
-      const compressedFile = new File([blob], `post-cover.${ext}`, {
-        type: mimeType,
-      });
+      for (const clipItem of clipboardItems) {
+        const matchedType =
+          supportedTypes.find((t) => clipItem.types.includes(t)) ||
+          clipItem.types.find((t) => t.startsWith("image/"));
 
-      // 2. Tenta upload direto para o bucket `establishment-photos` na pasta `posts/`
-      const supabase = createClient();
-      const { error: clientUploadError } = await supabase.storage
-        .from("establishment-photos")
-        .upload(filePath, compressedFile, {
-          contentType: mimeType,
-          cacheControl: "3600",
-          upsert: true,
-        });
-
-      if (!clientUploadError) {
-        const {
-          data: { publicUrl },
-        } = supabase.storage.from("establishment-photos").getPublicUrl(filePath);
-
-        if (publicUrl) {
-          setImageUrl(publicUrl);
+        if (matchedType) {
+          const blob = await clipItem.getType(matchedType);
+          const ext = matchedType.includes("png")
+            ? "png"
+            : matchedType.includes("webp")
+            ? "webp"
+            : "jpg";
+          const pastedFile = new File([blob], `pasted-cover-${Date.now()}.${ext}`, {
+            type: matchedType,
+          });
+          await processAndUploadCoverImage(pastedFile);
           return;
         }
       }
 
-      // 3. Fallback via Server Action autenticada (salva em `establishment-photos` -> `posts/`)
-      const uploadForm = new FormData();
-      uploadForm.append("file", compressedFile);
-      const serverRes = await uploadPostCoverPhotoAction(uploadForm);
-
-      if (serverRes.success && serverRes.imageUrl) {
-        setImageUrl(serverRes.imageUrl);
-      } else {
-        setImageError(
-          serverRes.error ||
-            clientUploadError?.message ||
-            "Não foi possível enviar a foto para o armazenamento."
-        );
-      }
+      setImageError(
+        "Nenhuma imagem encontrada na área de transferência. Copie uma imagem do Gemini/navegador e clique novamente ou pressione Ctrl+V."
+      );
     } catch (err: any) {
-      console.error("[PostsManager] Erro ao comprimir/enviar foto:", err);
-      setImageError(err?.message || "Erro ao processar e enviar a foto.");
-    } finally {
-      setIsUploadingPhoto(false);
-      if (cameraInputRef.current) cameraInputRef.current.value = "";
-      if (galleryInputRef.current) galleryInputRef.current.value = "";
+      console.warn("[PostsManager] Falha ao ler imagem do clipboard:", err);
+      setImageError(
+        "Não foi possível acessar a área de transferência pelo botão. Pressione Ctrl+V na área de capa para colar a imagem diretamente."
+      );
     }
   };
+
+  // Permite pressionar Ctrl+V com uma imagem copiada em qualquer ponto enquanto o formulário de post estiver aberto
+  useEffect(() => {
+    if (!isAdding) return;
+    const onWindowPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const hasImage = Array.from(items).some(
+        (item) => item.type && item.type.startsWith("image/")
+      );
+      if (hasImage) {
+        e.preventDefault();
+        void handleClipboardImagePaste(items);
+      }
+    };
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [isAdding, handleClipboardImagePaste]);
 
   const handleRemoveImage = () => {
     setImageUrl("");
@@ -1462,8 +1509,12 @@ export function PostsManager({
               />
             </div>
 
-            {/* FOTO DE CAPA / BANNER ILUSTRATIVO (3 OPÇÕES: IA, CÂMERA, GALERIA) */}
-            <div className="sm:col-span-2 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+            {/* FOTO DE CAPA / BANNER ILUSTRATIVO (COPIAR PROMPT, COLAR CTRL+V, GALERIA, CÂMERA) */}
+            <div
+              tabIndex={0}
+              onPaste={handleCoverAreaPaste}
+              className="sm:col-span-2 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 transition"
+            >
               <input type="hidden" name="imageUrl" value={imageUrl} />
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1472,64 +1523,96 @@ export function PostsManager({
                     Foto de Capa / Banner Ilustrativo (Opcional)
                   </label>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Gere uma arte ilustrativa com IA, tire uma foto na hora pela câmera ou escolha da galeria (compressão inteligente automática).
+                    Copie o prompt pronto para o Gemini/Imagen, cole a imagem com <strong>Ctrl+V</strong>, escolha da galeria ou tire uma foto pela câmera (compressão inteligente automática).
                   </p>
                 </div>
               </div>
 
-              {/* Grade com as 3 opções claras */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {/* A) BOTÃO "Gerar Imagem com IA" */}
+              {/* Grade limpa com 4 opções diretas */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {/* 1) BOTÃO "Copiar Prompt da Capa" */}
                 <button
                   type="button"
-                  onClick={handleGenerateCoverImageWithAi}
-                  disabled={isGeneratingImageAi || isUploadingPhoto || isPending}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white px-4 py-3 text-xs font-bold shadow-xs transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  onClick={handleCopyCoverPrompt}
+                  disabled={isUploadingPhoto || isPending}
+                  className={`flex items-center justify-center gap-2 rounded-xl px-3.5 py-3 text-xs font-bold shadow-xs transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                    copiedCoverPrompt
+                      ? "bg-emerald-600 text-white"
+                      : "bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white"
+                  }`}
                 >
-                  {isGeneratingImageAi ? (
+                  {copiedCoverPrompt ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Gerando Imagem...</span>
+                      <Check className="h-4 w-4 shrink-0" />
+                      <span>Prompt Copiado!</span>
                     </>
                   ) : (
                     <>
-                      <Wand2 className="h-4 w-4" />
-                      <span>Gerar Imagem com IA</span>
+                      <Copy className="h-4 w-4 shrink-0" />
+                      <span>Copiar Prompt da Capa</span>
                     </>
                   )}
                 </button>
 
-                {/* B) BOTÃO "Tirar Foto (Câmera)" */}
+                {/* 2) BOTÃO "Colar Imagem (Ctrl+V)" */}
                 <button
                   type="button"
-                  onClick={() => cameraInputRef.current?.click()}
-                  disabled={isUploadingPhoto || isGeneratingImageAi || isPending}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white px-4 py-3 text-xs font-bold shadow-xs transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  onClick={handlePasteImageFromButton}
+                  disabled={isUploadingPhoto || isPending}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-3 text-xs font-bold shadow-xs transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isUploadingPhoto ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Processando Foto...</span>
+                      <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                      <span>Enviando...</span>
                     </>
                   ) : (
                     <>
-                      <Camera className="h-4 w-4" />
+                      <ClipboardPaste className="h-4 w-4 shrink-0" />
+                      <span>Colar Imagem (Ctrl+V)</span>
+                    </>
+                  )}
+                </button>
+
+                {/* 3) BOTÃO "Escolher da Galeria" */}
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  disabled={isUploadingPhoto || isPending}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 px-3.5 py-3 text-xs font-bold shadow-2xs transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ImageIcon className="h-4 w-4 text-indigo-600 shrink-0" />
+                  <span>Escolher da Galeria</span>
+                </button>
+
+                {/* 4) BOTÃO "Tirar Foto (Câmera)" */}
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  disabled={isUploadingPhoto || isPending}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-teal-800 hover:bg-teal-900 text-white px-3.5 py-3 text-xs font-bold shadow-xs transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {isUploadingPhoto ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                      <span>Processando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="h-4 w-4 shrink-0" />
                       <span>Tirar Foto (Câmera)</span>
                     </>
                   )}
                 </button>
-
-                {/* C) BOTÃO "Escolher da Galeria" */}
-                <button
-                  type="button"
-                  onClick={() => galleryInputRef.current?.click()}
-                  disabled={isUploadingPhoto || isGeneratingImageAi || isPending}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 px-4 py-3 text-xs font-bold shadow-2xs transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <ImageIcon className="h-4 w-4 text-indigo-600" />
-                  <span>Escolher da Galeria</span>
-                </button>
               </div>
+
+              {/* Feedback visual ao copiar o prompt */}
+              {copiedCoverPrompt && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>Prompt copiado! Cole no seu gerador de imagens e depois pressione Ctrl+V aqui.</span>
+                </div>
+              )}
 
               {/* Inputs ocultos de Câmera e Galeria */}
               <input
@@ -1583,19 +1666,19 @@ export function PostsManager({
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={handleGenerateCoverImageWithAi}
-                          disabled={isGeneratingImageAi || isUploadingPhoto}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 px-2.5 py-1.5 text-[11px] font-bold transition"
+                          onClick={handlePasteImageFromButton}
+                          disabled={isUploadingPhoto}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer"
                         >
-                          <RefreshCw className={`h-3 w-3 ${isGeneratingImageAi ? "animate-spin" : ""}`} />
-                          <span>Trocar com IA</span>
+                          <ClipboardPaste className="h-3 w-3" />
+                          <span>Colar Nova (Ctrl+V)</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => galleryInputRef.current?.click()}
-                          disabled={isUploadingPhoto || isGeneratingImageAi}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 text-[11px] font-bold transition"
+                          disabled={isUploadingPhoto}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer"
                         >
                           <ImageIcon className="h-3 w-3" />
                           <span>Trocar Foto</span>
@@ -1604,8 +1687,8 @@ export function PostsManager({
                         <button
                           type="button"
                           onClick={handleRemoveImage}
-                          disabled={isUploadingPhoto || isGeneratingImageAi}
-                          className="inline-flex items-center gap-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 px-2.5 py-1.5 text-[11px] font-bold transition"
+                          disabled={isUploadingPhoto}
+                          className="inline-flex items-center gap-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer"
                         >
                           <X className="h-3.5 w-3.5" />
                           <span>Remover Imagem</span>
