@@ -60,9 +60,15 @@ export async function POST(request: Request) {
         }),
         45000
       );
-      return NextResponse.json(imgResult, {
-        status: imgResult.success ? 200 : 400,
-      });
+      return NextResponse.json(
+        {
+          ...imgResult,
+          cover_url: imgResult.imageUrl || null,
+        },
+        {
+          status: imgResult.success ? 200 : 400,
+        }
+      );
     }
 
     // Se enviado promptText diretamente:
@@ -129,6 +135,7 @@ export async function POST(request: Request) {
       cta_url: result.data.ctaUrl || "",
       imageUrl: result.data.imageUrl,
       image_url: result.data.imageUrl,
+      cover_url: result.data.imageUrl,
       pillar: result.data.pillar,
     };
 

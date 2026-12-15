@@ -1609,7 +1609,7 @@ FORMATO EXATO DO JSON:
  * utilizando semente randômica e verificando o histórico de posts para NUNCA repetir foto.
  */
 const VISUAL_PROMPT_NEGATIVE_RULES =
-  "realistic editorial commercial photography, sharp focus, natural bright lighting, horizontal 16:9 aspect ratio, single cohesive photograph, no text, no letters, no words, no numbers, no watermarks, no distorted logos, no collages, no split-screen, no artificial montages";
+  "realistic editorial commercial photography, sharp focus, natural bright daylight, horizontal 16:9 aspect ratio, single cohesive real photograph, no text, no letters, no words, no numbers, no watermarks, no fake logos, no smartphones, no cell phones, no electronics, no abstract art, no collages, no split-screen, no artificial montages";
 
 /**
  * Fallback determinístico em inglês que extrai o objeto/cena exata do artigo
@@ -1731,7 +1731,7 @@ function buildFallbackVisualPrompt(params: {
 }
 
 const NICHE_VISUAL_CONTEXT: Record<string, string> = {
-  automotive: "automotive repair shop, car mechanic, car part, vehicle service bay",
+  automotive: "car, mechanic, auto repair shop, workshop, service",
   towing: "flatbed tow truck, roadside vehicle rescue, car towing service",
   car_dealership: "automotive dealership showroom, pre-owned car, vehicle sales",
   restaurant: "Brazilian restaurant and gastropub, freshly prepared dish, cold beverage",
@@ -1743,24 +1743,23 @@ const NICHE_VISUAL_CONTEXT: Record<string, string> = {
 };
 
 /**
- * Garante programaticamente que o prompt visual contenha contexto explícito do nicho
- * (ex: car / automotive / mechanic para oficinas) e regras negativas anti-texto.
+ * Remove termos fora do tema (celulares, eletrônicos, abstratos, montagens) e garante
+ * que o prompt contenha palavras-chave obrigatórias do nicho (ex: car, mechanic, auto repair shop, workshop, service).
  */
 function enforceNicheVisualContext(prompt: string, niche: string): string {
-  const base = prompt.trim();
+  const base = prompt
+    .replace(/\b(smartphone|cell\s?phone|mobile\s?phone|iphone|laptop|abstract|collage|montage)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
   const lower = base.toLowerCase();
   const nicheContext = NICHE_VISUAL_CONTEXT[niche] || NICHE_VISUAL_CONTEXT.general;
 
   let withContext = base;
   if (niche === "automotive") {
-    const hasAutoContext =
-      /\b(car|automotive|vehicle|mechanic|brake|clutch|engine|tire|wheel|suspension|workshop|auto repair)\b/i.test(
-        lower
-      );
-    if (!hasAutoContext) {
-      withContext = `Automotive repair shop, car mechanic inspecting car part: ${base}`;
-    } else if (!/\b(automotive|car|vehicle)\b/i.test(lower)) {
-      withContext = `${base}, automotive repair shop, car mechanic, car part`;
+    const requiredTokens = ["car", "mechanic", "auto repair shop", "workshop", "service"];
+    const missingTokens = requiredTokens.filter((token) => !lower.includes(token));
+    if (missingTokens.length > 0) {
+      withContext = `${base}, ${missingTokens.join(", ")}`;
     }
   } else if (niche === "towing" && !/\b(tow|truck|car|vehicle|roadside)\b/i.test(lower)) {
     withContext = `Flatbed tow truck roadside car rescue: ${base}`;
@@ -1775,14 +1774,15 @@ function enforceNicheVisualContext(prompt: string, niche: string): string {
 
   const hasNoTextRule = /no text/i.test(withContext);
   return hasNoTextRule
-    ? `${withContext}, realistic photo, horizontal 16:9, no watermarks, no distorted logos, no collages`
+    ? `${withContext}, realistic photo, horizontal 16:9, no watermarks, no fake logos, no smartphones, no abstract art, no collages`
     : `${withContext}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
 }
 
 /**
- * Visual Prompt Builder: traduz Título + Conteúdo (500 chars) + Palavras-chave + Nicho
- * para um prompt fotográfico detalhado em inglês usando Gemini LLM,
- * sempre combinando o nicho da empresa + o assunto visual exato do artigo.
+ * Visual Prompt & Search Query Builder: traduz Título + Conteúdo (500 chars) + Palavras-chave + Nicho
+ * em uma única chamada Gemini retornando:
+ *  - `visualPrompt`: prompt fotográfico 16:9 fiel para Google Imagen / Gemini Image API
+ *  - `searchQuery`: termo exato em inglês com contexto obrigatório (ex: "car brake disc rotor replacement repair auto workshop")
  */
 async function buildFaithfulVisualPromptWithGemini(params: {
   title: string;
@@ -1791,50 +1791,79 @@ async function buildFaithfulVisualPromptWithGemini(params: {
   niche: string;
   chosenAngle: string;
   variationNonce: string;
-}): Promise<string> {
-  const fallback = buildFallbackVisualPrompt(params);
+}): Promise<{ visualPrompt: string; searchQuery: string }> {
+  const fallbackPrompt = buildFallbackVisualPrompt(params);
+  const fallbackSearchQuery = buildStockPhotoSearchQuery(
+    params.niche,
+    params.title,
+    params.content,
+    params.tags
+  );
   const contentSnippet = params.content.slice(0, 500);
   const mandatoryNicheContext =
     NICHE_VISUAL_CONTEXT[params.niche] || NICHE_VISUAL_CONTEXT.general;
 
   const builderInstruction = `You are an expert commercial photography art director.
-Convert the following Portuguese blog post into ONE single, hyper-specific English photographic prompt for an AI image generator.
+Convert the following Portuguese blog post into a STRICT JSON object with two English fields:
+1. "visualPrompt": ONE single, hyper-specific English photography prompt (45 to 75 words) for Google Imagen / Gemini Image API.
+2. "searchQuery": ONE concise English photo search query (5 to 9 words) for stock photography APIs (Unsplash / Pexels).
 
 POST DATA:
-- Business Category / Niche: ${params.niche} (${mandatoryNicheContext})
+- Business Category / Niche: ${params.niche} (mandatory keywords: ${mandatoryNicheContext})
 - Article Title: ${params.title || "(not provided)"}
 - Article Content (first 500 chars): ${contentSnippet || "(not provided)"}
 - SEO Keywords: ${params.tags || "(not provided)"}
 - Composition & Lighting Direction (variation ${params.variationNonce}): ${params.chosenAngle}
 
 STRICT RULES:
-1. ALWAYS combine the business niche (${mandatoryNicheContext}) WITH the exact physical object/component/scene from the title and content.
-   - Example: If title is "Sinais de Desgaste nos Freios" for automotive, explicitly write "car brake disc rotor and brake pads mechanic repair shop".
-   - Example: If title is "Embreagem Dura ou Patinando" for automotive, explicitly write "car clutch kit pressure plate friction disc and release bearing mechanic repair shop".
-   - Example: If title is "Troca de Óleo" for automotive, explicitly write "golden synthetic motor oil pouring into car engine with new oil filter in automotive repair shop".
-2. NEVER use ambiguous standalone words (like "review", "wear", "signs", "phone", "office") without explicit niche context.
-3. NEVER describe a generic wide shot of an empty building if the article mentions a specific part, problem, dish, or service.
-4. Write ONLY the final English photography prompt (45 to 80 words), plain text, no quotes, no markdown, no explanations, no Portuguese words.
-5. Always specify realistic editorial photo, horizontal 16:9 framing, bright natural lighting, NO text, NO letters, NO watermarks, NO logos, NO collages.`;
+1. ALWAYS include the mandatory niche keywords (${mandatoryNicheContext}) combined with the exact physical automotive part/service from the article.
+   - Brakes example -> searchQuery: "car brake disc rotor replacement repair auto workshop"
+   - Oil change example -> searchQuery: "car oil change service mechanic pouring oil"
+   - Clutch example -> searchQuery: "car clutch repair mechanics garage"
+2. NEVER generate off-topic scenes (NO smartphones, NO cell phones, NO computers, NO electronics, NO abstract art, NO collages).
+3. ALWAYS specify horizontal 16:9 realistic photography, natural bright daylight, NO text, NO letters, NO watermarks, NO fake logos.
+4. Return ONLY valid JSON with keys "visualPrompt" and "searchQuery" in English.`;
 
   try {
-    const rawPrompt = await generateContentWithGemini(builderInstruction, {
-      responseMimeType: "text/plain",
-      temperature: 0.72,
-      maxOutputTokens: 220,
+    const rawResponse = await generateContentWithGemini(builderInstruction, {
+      responseMimeType: "application/json",
+      temperature: 0.65,
+      maxOutputTokens: 320,
       timeoutMs: 8500,
     });
 
-    const cleaned = (rawPrompt || "")
+    const parsed = extractValidJson(rawResponse, {});
+    const cleanedPrompt = String(parsed?.visualPrompt || "")
       .replace(/```[a-z]*\n?/gi, "")
       .replace(/```/g, "")
       .replace(/^["'\s]+|["'\s]+$/g, "")
       .replace(/\s+/g, " ")
       .trim();
 
-    if (cleaned.length >= 25) {
-      return enforceNicheVisualContext(cleaned, params.niche);
+    const rawSearch = String(parsed?.searchQuery || "")
+      .replace(/[^a-zA-Z0-9\s-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const finalSearchQuery =
+      rawSearch.length >= 8
+        ? params.niche === "automotive" &&
+          !/\b(car|mechanic|auto|workshop|garage)\b/i.test(rawSearch)
+          ? `car mechanic ${rawSearch} auto repair workshop`
+          : rawSearch
+        : fallbackSearchQuery;
+
+    if (cleanedPrompt.length >= 25) {
+      return {
+        visualPrompt: enforceNicheVisualContext(cleanedPrompt, params.niche),
+        searchQuery: finalSearchQuery,
+      };
     }
+
+    return {
+      visualPrompt: enforceNicheVisualContext(fallbackPrompt, params.niche),
+      searchQuery: finalSearchQuery,
+    };
   } catch (err) {
     console.warn(
       "[buildFaithfulVisualPromptWithGemini] Usando fallback semântico em inglês:",
@@ -1842,12 +1871,15 @@ STRICT RULES:
     );
   }
 
-  return enforceNicheVisualContext(fallback, params.niche);
+  return {
+    visualPrompt: enforceNicheVisualContext(fallbackPrompt, params.niche),
+    searchQuery: fallbackSearchQuery,
+  };
 }
 
 /**
  * Faz upload de uma imagem gerada para o Supabase Storage com nome único timestampado
- * (`post-${Date.now()}`) e query de cache-busting para nunca exibir imagem em cache.
+ * (`post-image-${Date.now()}.jpg`) e query de cache-busting para nunca exibir imagem em cache.
  */
 async function uploadGeneratedPostImageBuffer(params: {
   buffer: Buffer;
@@ -1863,7 +1895,7 @@ async function uploadGeneratedPostImageBuffer(params: {
     : params.contentType.includes("png")
     ? "png"
     : "jpg";
-  const filePath = `posts/${params.tenantId}-post-${timestamp}-${params.prefix}-${params.randomToken}.${ext}`;
+  const filePath = `posts/${params.tenantId}/post-image-${timestamp}-${params.prefix}-${params.randomToken}.${ext}`;
 
   const { error: upErr } = await adminSupabase.storage
     .from("establishment-photos")
@@ -2232,15 +2264,16 @@ export async function generatePostCoverImage(
     const chosenAngle =
       visualAngles[Math.floor(Math.random() * visualAngles.length)];
 
-    // 1. Tradução Semântica para Prompt Fotográfico Fiel em Inglês com contexto obrigatório do nicho
-    const visualPrompt = await buildFaithfulVisualPromptWithGemini({
-      title: postTitle,
-      content: postContent,
-      tags: postKeywords,
-      niche: bucketKey,
-      chosenAngle,
-      variationNonce,
-    });
+    // 1. Tradução Semântica para Prompt Fotográfico + Termo de Busca Real em Inglês com contexto automotivo obrigatório
+    const { visualPrompt, searchQuery: geminiSearchQuery } =
+      await buildFaithfulVisualPromptWithGemini({
+        title: postTitle,
+        content: postContent,
+        tags: postKeywords,
+        niche: bucketKey,
+        chosenAngle,
+        variationNonce,
+      });
 
     const apiKey = process.env.GEMINI_API_KEY;
 
@@ -2288,12 +2321,14 @@ export async function generatePostCoverImage(
       }
     }
 
-    const stockQuery = buildStockPhotoSearchQuery(
-      bucketKey,
-      postTitle,
-      postContent,
-      postKeywords
-    );
+    const stockQuery =
+      geminiSearchQuery ||
+      buildStockPhotoSearchQuery(
+        bucketKey,
+        postTitle,
+        postContent,
+        postKeywords
+      );
     const stockApiCandidate = await fetchRealStockPhotoFromEnvApis({
       query: stockQuery,
       excludeImageUrls: existingImages,
