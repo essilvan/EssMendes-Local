@@ -816,27 +816,27 @@ const NICHE_ILLUSTRATIVE_IMAGES: Record<
   automotive: [
     {
       id: "auto-oil-engine",
-      keywords: ["óleo", "oleo", "filtro", "lubrific"],
+      keywords: ["oleo", "filtro", "lubrific", "troca de oleo"],
       url: "https://images.unsplash.com/photo-1487754180451-c456f719a1fc?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-brakes-wheel",
-      keywords: ["freio", "pastilha", "disco"],
+      keywords: ["freio", "pastilha", "disco", "pinca", "fluido de freio"],
       url: "https://images.unsplash.com/photo-1580273916550-e323be2ae537?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-suspension-lift",
-      keywords: ["suspens", "amortecedor", "buchas", "pivô", "barulho"],
+      keywords: ["suspens", "amortecedor", "buchas", "pivo", "mola", "bandeja", "barulho"],
       url: "https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-scanner-diag",
-      keywords: ["scanner", "diagnóstic", "eletrônic", "injeção", "injecao", "painel"],
+      keywords: ["scanner", "diagnostic", "eletronic", "injecao", "painel", "eletric"],
       url: "https://images.unsplash.com/photo-1530046339160-ce3e530c7d2f?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-clutch-gearbox",
-      keywords: ["embreagem", "câmbio", "cambio", "marcha", "transmissão"],
+      keywords: ["embreagem", "cambio", "marcha", "transmissao", "plato", "pedal duro"],
       url: "https://images.unsplash.com/photo-1625047509168-a7026f36de04?auto=format&fit=crop&w=1280&q=80",
     },
     {
@@ -846,27 +846,27 @@ const NICHE_ILLUSTRATIVE_IMAGES: Record<
     },
     {
       id: "auto-radiator-engine",
-      keywords: ["arrefecimento", "radiador", "superaquecimento", "aditivo", "motor"],
+      keywords: ["arrefecimento", "radiador", "superaquecimento", "aditivo", "motor", "correia", "dentada", "cabecote"],
       url: "https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-tires-align",
-      keywords: ["alinhamento", "balanceamento", "pneu", "roda", "direção"],
+      keywords: ["alinhamento", "balanceamento", "pneu", "roda", "direcao", "geometria", "cambagem"],
       url: "https://images.unsplash.com/photo-1578844251758-2f71da64c96f?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-battery-elec",
-      keywords: ["bateria", "alternador", "elétric", "partida", "correia"],
+      keywords: ["bateria", "alternador", "eletric", "partida", "farol", "fusivel"],
       url: "https://images.unsplash.com/photo-1632823471565-1ecdf5c6da35?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-workshop-bay",
-      keywords: ["oficina", "revisão", "manutenção", "check-up"],
+      keywords: ["oficina", "revisao", "manutencao", "check-up"],
       url: "https://images.unsplash.com/photo-1597762470488-3877b1f538c6?auto=format&fit=crop&w=1280&q=80",
     },
     {
       id: "auto-mechanic-tools",
-      keywords: ["mecânico", "ferramenta", "preventiva", "segurança"],
+      keywords: ["mecanico", "ferramenta", "preventiva", "seguranca"],
       url: "https://images.unsplash.com/photo-1517524008697-84bbe3c3fd98?auto=format&fit=crop&w=1280&q=80",
     },
   ],
@@ -1009,7 +1009,10 @@ function selectCuratedImageForNicheAndTitle(
   existingImages: string[] = [],
   preferredRealPhotos: string[] = []
 ): { id: string; url: string } {
-  const normDesc = (postDescription || "").toLowerCase();
+  const normDesc = (postDescription || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 
   // 0. Se o estabelecimento (ex: restaurante/bar) possui fotos reais de pratos/produtos ainda não usadas, prioriza-as!
   if (preferredRealPhotos && preferredRealPhotos.length > 0) {
@@ -1040,7 +1043,13 @@ function selectCuratedImageForNicheAndTitle(
   const keywordMatches = pool.filter(
     (item) =>
       item.keywords.length > 0 &&
-      item.keywords.some((kw) => normDesc.includes(kw.toLowerCase()))
+      item.keywords.some((kw) => {
+        const normKw = kw
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        return normDesc.includes(normKw);
+      })
   );
 
   if (keywordMatches.length > 0) {
@@ -1625,7 +1634,7 @@ function buildFallbackVisualPrompt(params: {
     combined.includes("pinça") ||
     combined.includes("pinca")
   ) {
-    return `Close-up realistic editorial photograph of an automotive mechanic inspecting a worn ventilated brake rotor disc and brake pads mounted on a car wheel hub inside a clean modern auto repair shop, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
+    return `Bright, sharp realistic commercial photography of an automotive mechanic inspecting a car brake disc rotor and brake pads in a clean modern auto repair workshop, natural daylight, high detail, ${params.chosenAngle}, ${VISUAL_PROMPT_NEGATIVE_RULES}`;
   }
 
   if (
@@ -1879,6 +1888,291 @@ async function uploadGeneratedPostImageBuffer(params: {
   return `${pubData.publicUrl}${sep}v=${timestamp}`;
 }
 
+/**
+ * Gera uma imagem fotográfica usando a API oficial do Google (Imagen 3/4 `:predict`
+ * ou Gemini Image `:generateContent` com `responseModalities: ["IMAGE"]`) usando `GEMINI_API_KEY`.
+ */
+async function generateImageWithGoogleOfficialApi(params: {
+  apiKey: string;
+  visualPrompt: string;
+  tenantId: string;
+  randomToken: string;
+  totalBudgetMs?: number;
+}): Promise<string | null> {
+  const { apiKey, visualPrompt, tenantId, randomToken } = params;
+  const totalBudgetMs = params.totalBudgetMs ?? 28000;
+  const startedAt = Date.now();
+
+  // Tentativa 1: Google Imagen API (:predict)
+  const imagenModels = ["imagen-3.0-generate-002", "imagen-4.0-generate-001"];
+  for (const imagenModel of imagenModels) {
+    const remainingMs = totalBudgetMs - (Date.now() - startedAt);
+    if (remainingMs <= 3000) break;
+
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.min(remainingMs, 11000)
+    );
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${imagenModel}:predict?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            instances: [{ prompt: visualPrompt }],
+            parameters: {
+              sampleCount: 1,
+              aspectRatio: "16:9",
+              outputOptions: { mimeType: "image/jpeg" },
+            },
+          }),
+        }
+      );
+
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const b64 =
+          data?.predictions?.[0]?.bytesBase64Encoded ||
+          data?.predictions?.[0]?.bytesBase64;
+
+        if (typeof b64 === "string" && b64.length > 1000) {
+          const buffer = Buffer.from(b64, "base64");
+          const uploadedUrl = await uploadGeneratedPostImageBuffer({
+            buffer,
+            contentType: "image/jpeg",
+            tenantId,
+            prefix: "ai-imagen",
+            randomToken,
+          });
+          if (uploadedUrl) {
+            return uploadedUrl;
+          }
+        }
+      } else {
+        const errBody = await res.text().catch(() => "");
+        console.warn(
+          `[generateImageWithGoogleOfficialApi] ${imagenModel} retornou HTTP ${res.status}:`,
+          errBody.slice(0, 220)
+        );
+      }
+    } catch (err) {
+      console.warn(
+        `[generateImageWithGoogleOfficialApi] ${imagenModel} indisponível:`,
+        err
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Tentativa 2: Google Gemini Image Generation (:generateContent com responseModalities: ["IMAGE"])
+  const geminiImageModels = [
+    "gemini-2.5-flash-image",
+    "gemini-2.0-flash-exp-image-generation",
+    "gemini-2.0-flash-exp",
+  ];
+  const geminiPrompt = `Generate a single bright, sharp, realistic horizontal 16:9 commercial photograph with natural daylight, high detail, no text, no letters, no watermarks, no logos. Scene: ${visualPrompt}`;
+
+  for (const geminiModel of geminiImageModels) {
+    const remainingMs = totalBudgetMs - (Date.now() - startedAt);
+    if (remainingMs <= 3000) break;
+
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.min(remainingMs, 13000)
+    );
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: geminiPrompt }] }],
+            generationConfig: {
+              responseModalities: ["IMAGE"],
+            },
+          }),
+        }
+      );
+
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const parts: any[] = data?.candidates?.[0]?.content?.parts || [];
+        const imagePart = parts.find(
+          (p) =>
+            (typeof p?.inlineData?.data === "string" && p.inlineData.data.length > 1000) ||
+            (typeof p?.inline_data?.data === "string" && p.inline_data.data.length > 1000)
+        );
+
+        const b64: string | undefined =
+          imagePart?.inlineData?.data || imagePart?.inline_data?.data;
+        const mimeType: string =
+          imagePart?.inlineData?.mimeType ||
+          imagePart?.inline_data?.mime_type ||
+          "image/png";
+
+        if (b64) {
+          const buffer = Buffer.from(b64, "base64");
+          const uploadedUrl = await uploadGeneratedPostImageBuffer({
+            buffer,
+            contentType: mimeType,
+            tenantId,
+            prefix: "ai-gemini",
+            randomToken,
+          });
+          if (uploadedUrl) {
+            return uploadedUrl;
+          }
+        }
+      } else {
+        const errBody = await res.text().catch(() => "");
+        console.warn(
+          `[generateImageWithGoogleOfficialApi] ${geminiModel} retornou HTTP ${res.status}:`,
+          errBody.slice(0, 220)
+        );
+      }
+    } catch (err) {
+      console.warn(
+        `[generateImageWithGoogleOfficialApi] ${geminiModel} indisponível:`,
+        err
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Busca uma foto real em alta resolução nas APIs Pexels ou Unsplash caso haja chave configurada no .env.
+ */
+async function fetchRealStockPhotoFromEnvApis(params: {
+  query: string;
+  excludeImageUrls: string[];
+}): Promise<{ id: string; url: string } | null> {
+  const cleanQuery = params.query.replace(/[^a-zA-Z0-9\s-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!cleanQuery) return null;
+
+  const pexelsKey = process.env.PEXELS_API_KEY;
+  if (pexelsKey) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(
+        `https://api.pexels.com/v1/search?query=${encodeURIComponent(cleanQuery)}&orientation=landscape&per_page=8`,
+        {
+          headers: { Authorization: pexelsKey },
+          signal: controller.signal,
+        }
+      );
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const photos: any[] = Array.isArray(data?.photos) ? data.photos : [];
+        const unused = photos.filter((p) => {
+          const url = String(p?.src?.large2x || p?.src?.large || "");
+          return (
+            url &&
+            !isImageCandidateAlreadyUsed({ id: `pexels-${p.id}`, url }, params.excludeImageUrls)
+          );
+        });
+        const pool = unused.length > 0 ? unused : photos;
+        if (pool.length > 0) {
+          const picked = pool[Math.floor(Math.random() * pool.length)];
+          const url = String(picked?.src?.large2x || picked?.src?.large || "");
+          if (url) {
+            return { id: `pexels-${picked.id || Date.now()}`, url };
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[fetchRealStockPhotoFromEnvApis] Pexels indisponível:", err);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const unsplashKey = process.env.UNSPLASH_ACCESS_KEY;
+  if (unsplashKey) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(
+        `https://api.unsplash.com/search/photos?query=${encodeURIComponent(cleanQuery)}&orientation=landscape&per_page=8`,
+        {
+          headers: { Authorization: `Client-ID ${unsplashKey}` },
+          signal: controller.signal,
+        }
+      );
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const results: any[] = Array.isArray(data?.results) ? data.results : [];
+        const unused = results.filter((p) => {
+          const url = String(p?.urls?.regular || p?.urls?.full || "");
+          return (
+            url &&
+            !isImageCandidateAlreadyUsed({ id: `unsplash-${p.id}`, url }, params.excludeImageUrls)
+          );
+        });
+        const pool = unused.length > 0 ? unused : results;
+        if (pool.length > 0) {
+          const picked = pool[Math.floor(Math.random() * pool.length)];
+          const url = String(picked?.urls?.regular || picked?.urls?.full || "");
+          if (url) {
+            return { id: `unsplash-${picked.id || Date.now()}`, url };
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[fetchRealStockPhotoFromEnvApis] Unsplash indisponível:", err);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Monta uma consulta curta em inglês para busca de foto real (Pexels/Unsplash) baseada no tema do post.
+ */
+function buildStockPhotoSearchQuery(
+  niche: string,
+  title: string,
+  content: string,
+  tags: string
+): string {
+  const combined = `${title} ${content} ${tags}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (niche === "automotive") {
+    if (/(freio|pastilha|disco|pinca)/.test(combined)) return "car brake disc mechanic workshop";
+    if (/(embreagem|cambio|transmissao|plato)/.test(combined)) return "car gearbox clutch mechanic repair";
+    if (/(suspens|amortecedor|mola|pivo|bandeja)/.test(combined)) return "car suspension mechanic lift workshop";
+    if (/(oleo|filtro|lubrific)/.test(combined)) return "car engine oil change mechanic";
+    if (/(ar-condicionado|ar condicionado|cabine|higieniza)/.test(combined)) return "car interior air conditioning service";
+    if (/(alinhamento|balanceamento|pneu|roda|geometria)/.test(combined)) return "car tire wheel alignment workshop";
+    if (/(bateria|alternador|eletric|scanner|injecao)/.test(combined)) return "car battery diagnostic scanner mechanic";
+    if (/(motor|radiador|arrefecimento|correia)/.test(combined)) return "car engine repair mechanic workshop";
+    return "automotive mechanic repair workshop";
+  }
+
+  if (niche === "towing") return "flatbed tow truck roadside car";
+  if (niche === "car_dealership") return "modern car dealership showroom";
+  if (niche === "restaurant") return "brazilian restaurant grilled food";
+  if (niche === "petshop") return "dog grooming veterinary clinic";
+  if (niche === "barbearia") return "modern barbershop haircut";
+  return "modern local business service";
+}
+
 export interface GeneratePostCoverImageInput {
   title?: string;
   content?: string;
@@ -1926,7 +2220,6 @@ export async function generatePostCoverImage(
       input.tenantName
     );
 
-    const randomSeed = Math.floor(Math.random() * 9000000) + 100000;
     const randomToken = Math.random().toString(36).substring(2, 8);
     const variationNonce = String(input.variationNonce || Date.now());
 
@@ -1951,117 +2244,27 @@ export async function generatePostCoverImage(
 
     const apiKey = process.env.GEMINI_API_KEY;
 
-    // 2. Tentativa A: Gemini Imagen (imagen-3.0-generate-002 / imagen-4.0-generate-001)
+    // 2. Motor Principal: Google Imagen (imagen-3.0-generate-002 / 4.0) + Gemini Image API (responseModalities: ["IMAGE"])
     if (apiKey) {
-      const imagenModels = [
-        "imagen-3.0-generate-002",
-        "imagen-4.0-generate-001",
-      ];
-      for (const imagenModel of imagenModels) {
-        const imagenController = new AbortController();
-        const imagenTimer = setTimeout(() => imagenController.abort(), 11000);
-        try {
-          const imagenRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${imagenModel}:predict?key=${apiKey}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              signal: imagenController.signal,
-              body: JSON.stringify({
-                instances: [{ prompt: visualPrompt }],
-                parameters: {
-                  sampleCount: 1,
-                  seed: randomSeed,
-                  aspectRatio: "16:9",
-                  outputOptions: { mimeType: "image/jpeg" },
-                },
-              }),
-            }
-          );
-
-          if (imagenRes.ok) {
-            const imagenData = await imagenRes.json();
-            const b64 =
-              imagenData?.predictions?.[0]?.bytesBase64Encoded ||
-              imagenData?.predictions?.[0]?.bytesBase64;
-
-            if (b64) {
-              const buffer = Buffer.from(b64, "base64");
-              const uploadedUrl = await uploadGeneratedPostImageBuffer({
-                buffer,
-                contentType: "image/jpeg",
-                tenantId,
-                prefix: "ai-imagen",
-                randomToken,
-              });
-              if (uploadedUrl) {
-                clearTimeout(imagenTimer);
-                return {
-                  success: true,
-                  imageUrl: uploadedUrl,
-                  visualPrompt,
-                };
-              }
-            }
-          }
-        } catch (imgErr) {
-          console.warn(
-            `[generatePostCoverImage] ${imagenModel} indisponível:`,
-            imgErr
-          );
-        } finally {
-          clearTimeout(imagenTimer);
-        }
-      }
-    }
-
-    // 3. Tentativa B: Geração Fotográfica Direta via Flux (Pollinations) com prompt completo codificado em encodeURIComponent
-    const fluxController = new AbortController();
-    const fluxTimer = setTimeout(() => fluxController.abort(), 20000);
-    try {
-      const encodedPrompt = encodeURIComponent(visualPrompt);
-      const fluxUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1280&height=720&nologo=true&enhance=false&model=flux&seed=${randomSeed}`;
-
-      const fluxRes = await fetch(fluxUrl, {
-        method: "GET",
-        signal: fluxController.signal,
-        headers: {
-          Accept: "image/webp,image/jpeg,image/png,*/*",
-        },
+      const googleImageUrl = await generateImageWithGoogleOfficialApi({
+        apiKey,
+        visualPrompt,
+        tenantId,
+        randomToken,
       });
 
-      const contentType = fluxRes.headers.get("content-type") || "image/jpeg";
-      if (fluxRes.ok && contentType.startsWith("image/")) {
-        const arrayBuffer = await fluxRes.arrayBuffer();
-        if (arrayBuffer.byteLength > 8000) {
-          const buffer = Buffer.from(arrayBuffer);
-          const uploadedUrl = await uploadGeneratedPostImageBuffer({
-            buffer,
-            contentType,
-            tenantId,
-            prefix: "ai-flux",
-            randomToken,
-          });
-          if (uploadedUrl) {
-            clearTimeout(fluxTimer);
-            return {
-              success: true,
-              imageUrl: uploadedUrl,
-              visualPrompt,
-            };
-          }
-        }
+      if (googleImageUrl) {
+        return {
+          success: true,
+          imageUrl: googleImageUrl,
+          visualPrompt,
+        };
       }
-    } catch (fluxErr) {
-      console.warn(
-        "[generatePostCoverImage] Falha na geração Flux, ativando fallback curado:",
-        fluxErr
-      );
-    } finally {
-      clearTimeout(fluxTimer);
     }
 
-    // 4. Fallback de Contingência: curadoria temática do nicho sem repetir imagens anteriores
+    // 3. Fallback Seguro com Fotos Reais (sem marcas d'água externas):
+    //    (a) API real Pexels/Unsplash se houver chave no .env
+    //    (b) Dicionário interno curado mapeado por tema automotivo/nicho sem repetir imagens anteriores
     let existingImages = input.excludeImageUrls || [];
     let realMenuPhotos = input.realCatalogImageUrls || [];
 
@@ -2085,17 +2288,30 @@ export async function generatePostCoverImage(
       }
     }
 
+    const stockQuery = buildStockPhotoSearchQuery(
+      bucketKey,
+      postTitle,
+      postContent,
+      postKeywords
+    );
+    const stockApiCandidate = await fetchRealStockPhotoFromEnvApis({
+      query: stockQuery,
+      excludeImageUrls: existingImages,
+    });
+
     const exactPostDescription = [postTitle, postContent, postKeywords]
       .filter(Boolean)
       .join(" — ")
       .slice(0, 500);
 
-    const selectedCandidate = selectCuratedImageForNicheAndTitle(
-      bucketKey,
-      exactPostDescription || bucketKey,
-      existingImages,
-      bucketKey === "restaurant" ? realMenuPhotos : []
-    );
+    const selectedCandidate =
+      stockApiCandidate ||
+      selectCuratedImageForNicheAndTitle(
+        bucketKey,
+        exactPostDescription || bucketKey,
+        existingImages,
+        bucketKey === "restaurant" ? realMenuPhotos : []
+      );
 
     const dlController = new AbortController();
     const dlTimer = setTimeout(() => dlController.abort(), 5000);
