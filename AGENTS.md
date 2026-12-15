@@ -59,13 +59,15 @@ EssMendes-Local/
 
 ---
 
-## 🧪 4. Validação Contínua (QA)
+## 🧪 4. Validação Contínua (QA) & Deploy Git
 
 Antes de finalizar qualquer tarefa, execute:
 ```bash
 npx tsc --noEmit
 node scripts/test_complete_suite.mjs
 ```
+
+Após validar as alterações sem erros, **sempre faça o `git commit` e `git push origin main`** para disparar o deploy automático.
 
 ---
 
