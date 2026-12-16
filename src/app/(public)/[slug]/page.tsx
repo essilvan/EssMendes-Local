@@ -238,7 +238,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
       .maybeSingle(),
     supabase
       .from("services")
-      .select("*")
+      .select("id, tenant_id, name, description, price, duration_minutes, show_duration, is_active, image_url, created_at, updated_at")
       .eq("tenant_id", tenant.id)
       .eq("is_active", true)
       .order("name", { ascending: true }),
@@ -352,6 +352,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
           ? Number(s.duration_minutes)
           : null,
       show_duration: Boolean(s?.show_duration),
+      image_url: s?.image_url ?? null,
       is_active: Boolean(s?.is_active),
       created_at: s?.created_at || new Date().toISOString(),
       updated_at: s?.updated_at || s?.created_at || new Date().toISOString(),

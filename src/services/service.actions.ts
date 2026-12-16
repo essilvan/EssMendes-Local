@@ -137,7 +137,7 @@ export async function createServiceAction(
   // Revalidação de cache das páginas afetadas (admin e vitrine pública)
   revalidatePath("/admin/servicos");
   revalidatePath("/admin/dashboard");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   if (tenantContext.tenant?.slug) {
     revalidatePath(`/${tenantContext.tenant.slug}`);
   }
@@ -269,7 +269,7 @@ export async function updateServiceAction(
   // Revalidação de cache (admin e vitrine pública)
   revalidatePath("/admin/servicos");
   revalidatePath("/admin/dashboard");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   if (tenantContext.tenant?.slug) {
     revalidatePath(`/${tenantContext.tenant.slug}`);
   }
@@ -311,6 +311,7 @@ export async function toggleServiceStatusAction(
 
   revalidatePath("/admin/servicos");
   revalidatePath("/admin/dashboard");
+  revalidatePath("/", "layout");
   if (tenantContext.tenant?.slug) {
     revalidatePath(`/${tenantContext.tenant.slug}`);
   }
@@ -345,6 +346,7 @@ export async function deleteServiceAction(
 
   revalidatePath("/admin/servicos");
   revalidatePath("/admin/dashboard");
+  revalidatePath("/", "layout");
   if (tenantContext.tenant?.slug) {
     revalidatePath(`/${tenantContext.tenant.slug}`);
   }

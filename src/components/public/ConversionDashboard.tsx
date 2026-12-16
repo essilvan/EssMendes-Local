@@ -208,13 +208,13 @@ export function ConversionDashboard({
                 >
                   <div className="space-y-3">
                     {service.image_url && (
-                      <div className="relative aspect-16/9 w-full overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-white/10">
+                      <div className="w-full aspect-video overflow-hidden rounded-t-xl rounded-b-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-white/10">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={service.image_url}
                           alt={service?.name ?? "Foto do serviço"}
                           loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                       </div>
                     )}
