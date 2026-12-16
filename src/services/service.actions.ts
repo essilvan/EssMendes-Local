@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { serviceSchema } from "@/lib/validations/service.schema";
 import { validateServiceLimit } from "@/config/plans";
@@ -31,6 +32,7 @@ export async function createServiceAction(
     price: parsedPrice,
     durationMinutes: rawDuration && rawDuration !== "" ? rawDuration : null,
     showDuration: formData.get("showDuration") === "true" || formData.get("showDuration") === "on",
+    imageUrl: formData.get("imageUrl")?.toString().trim() || null,
     isActive: formData.get("isActive") === "true" || formData.get("isActive") === "on",
   };
 
@@ -65,7 +67,7 @@ export async function createServiceAction(
     };
   }
 
-  const { name, description, price, durationMinutes, showDuration, isActive } = validation.data;
+  const { name, description, price, durationMinutes, showDuration, imageUrl, isActive } = validation.data;
 
   // Inserção com tenant_id garantido e fallbacks para colunas do banco
   let insertPayload: Record<string, any> = {
@@ -75,6 +77,7 @@ export async function createServiceAction(
     price: price ?? null,
     duration_minutes: durationMinutes ?? null,
     show_duration: Boolean(showDuration),
+    image_url: imageUrl || null,
     is_active: isActive,
   };
 
@@ -83,6 +86,15 @@ export async function createServiceAction(
     .insert(insertPayload)
     .select()
     .single();
+
+  if (insertRes.error && insertRes.error.message.includes("image_url")) {
+    delete insertPayload.image_url;
+    insertRes = await supabase
+      .from("services")
+      .insert(insertPayload)
+      .select()
+      .single();
+  }
 
   if (insertRes.error && insertRes.error.message.includes("show_duration")) {
     delete insertPayload.show_duration;
@@ -156,6 +168,7 @@ export async function updateServiceAction(
     price: parsedPrice,
     durationMinutes: rawDuration && rawDuration !== "" ? rawDuration : null,
     showDuration: formData.get("showDuration") === "true" || formData.get("showDuration") === "on",
+    imageUrl: formData.get("imageUrl")?.toString().trim() || null,
     isActive: formData.get("isActive") === "true" || formData.get("isActive") === "on",
   };
 
@@ -173,7 +186,7 @@ export async function updateServiceAction(
     return { error: tenantError || "Nenhum estabelecimento associado." };
   }
 
-  const { name, description, price, durationMinutes, showDuration, isActive } = validation.data;
+  const { name, description, price, durationMinutes, showDuration, imageUrl, isActive } = validation.data;
   const supabase = await createClient();
 
   // Atualização restrita pelo ID do serviço E pelo tenant_id (SEM updated_at para evitar erro no schema cache)
@@ -183,6 +196,7 @@ export async function updateServiceAction(
     price: price !== null && price !== undefined ? Number(price) : null,
     duration_minutes: durationMinutes !== null && durationMinutes !== undefined && Number(durationMinutes) > 0 ? Number(durationMinutes) : null,
     show_duration: Boolean(showDuration),
+    image_url: imageUrl || null,
     is_active: isActive,
   };
 
@@ -193,6 +207,17 @@ export async function updateServiceAction(
     .eq("tenant_id", tenantContext.tenantId)
     .select()
     .single();
+
+  if (updateRes.error && updateRes.error.message.includes("image_url")) {
+    delete updatePayload.image_url;
+    updateRes = await supabase
+      .from("services")
+      .update(updatePayload)
+      .eq("id", id)
+      .eq("tenant_id", tenantContext.tenantId)
+      .select()
+      .single();
+  }
 
   if (updateRes.error && updateRes.error.message.includes("show_duration")) {
     delete updatePayload.show_duration;
@@ -317,4 +342,63 @@ export async function deleteServiceAction(
   }
 
   return { success: true };
+}
+
+/**
+ * 5. Upload de Foto Ilustrativa do Serviço para o bucket público 'establishment-photos'
+ *    na pasta `services/{tenantId}/service-${Date.now()}.webp`
+ */
+export async function uploadServicePhotoAction(
+  formData: FormData
+): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
+  try {
+    const { data: tenantContext, error: tenantError } = await getAuthenticatedTenant();
+    if (tenantError || !tenantContext?.tenantId) {
+      return {
+        success: false,
+        error: tenantError || "Sessão expirada. Faça login novamente.",
+      };
+    }
+
+    const file = formData.get("file") as File | null;
+    if (!file || typeof file.arrayBuffer !== "function") {
+      return { success: false, error: "Arquivo de imagem inválido." };
+    }
+
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    const ext = file.type === "image/webp" ? "webp" : file.type === "image/png" ? "png" : "jpg";
+    const filePath = `services/${tenantContext.tenantId}/service-${Date.now()}.${ext}`;
+
+    const adminSupabase = createAdminClient();
+    const { error: uploadErr } = await adminSupabase.storage
+      .from("establishment-photos")
+      .upload(filePath, buffer, {
+        contentType: file.type || "image/webp",
+        cacheControl: "3600",
+        upsert: true,
+      });
+
+    if (uploadErr) {
+      console.error("[uploadServicePhotoAction] Erro storage:", uploadErr);
+      return {
+        success: false,
+        error: "Falha ao salvar foto do serviço no bucket establishment-photos.",
+      };
+    }
+
+    const { data: publicUrlData } = adminSupabase.storage
+      .from("establishment-photos")
+      .getPublicUrl(filePath);
+
+    return {
+      success: true,
+      imageUrl: publicUrlData.publicUrl,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Erro ao enviar foto do serviço.",
+    };
+  }
 }

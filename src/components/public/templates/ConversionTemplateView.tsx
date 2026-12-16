@@ -605,8 +605,21 @@ export function ConversionTemplateView({
                   }
                   className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/95 dark:bg-zinc-900/80 backdrop-blur-md p-5 sm:p-6 shadow-xs hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group cursor-pointer"
                 >
-                  <div className="space-y-2">
-                    {/* Linha com Nome, Linha Pontilhada e Preço */}
+                  <div className="space-y-3">
+                    {service.image_url && (
+                      <div className="relative aspect-16/9 w-full overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-white/10">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={service.image_url}
+                          alt={service?.name ?? "Foto do serviço"}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      {/* Linha com Nome, Linha Pontilhada e Preço */}
                     <div className="flex items-baseline justify-between gap-2">
                       <h3 className="text-lg md:text-xl font-bold text-zinc-900 dark:text-zinc-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                         {service?.name ?? ""}
@@ -638,6 +651,7 @@ export function ConversionTemplateView({
                         <span>Duração: {service.duration_minutes} min</span>
                       </div>
                     )}
+                    </div>
                   </div>
 
                   {/* Ações do Serviço com raios concêntricos e efeito tátil */}

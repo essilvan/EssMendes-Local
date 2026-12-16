@@ -72,49 +72,65 @@ export function TrustMetricsBar({
                 href={waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`group flex items-start gap-4 p-4.5 rounded-2xl border border-neutral-200/70 dark:border-white/10 ${
+                className={`group flex flex-col justify-between gap-3 p-4.5 rounded-2xl border border-neutral-200/70 dark:border-white/10 ${
                   currentTheme.isDark
                     ? "bg-neutral-900/80 hover:bg-neutral-900"
                     : "bg-white/90 hover:bg-white"
                 } backdrop-blur-md shadow-xs hover:shadow-lg hover:border-emerald-300 transition-all duration-300 hover:-translate-y-1 cursor-pointer`}
               >
-                <div
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-md transition-transform duration-300 group-hover:scale-110 mt-0.5"
-                  style={{
-                    backgroundColor: "var(--brand-primary, #0d9488)",
-                    boxShadow: "0 6px 16px -4px rgba(0,0,0,0.25)",
-                  }}
-                >
-                  <Icon className="h-5 w-5" />
-                </div>
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3
-                      className={`text-xs sm:text-sm font-extrabold ${currentTheme.textPrimary} leading-snug tracking-tight truncate group-hover:text-emerald-700`}
-                      title={service.name}
+                {service.image_url && (
+                  <div className="relative aspect-16/9 w-full overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/60 dark:border-white/10">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={service.image_url}
+                      alt={service.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  {!service.image_url && (
+                    <div
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-md transition-transform duration-300 group-hover:scale-110 mt-0.5"
+                      style={{
+                        backgroundColor: "var(--brand-primary, #0d9488)",
+                        boxShadow: "0 6px 16px -4px rgba(0,0,0,0.25)",
+                      }}
                     >
-                      {service.name}
-                    </h3>
-                    <span
-                      className={`shrink-0 text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${
-                        hasPrice
-                          ? "font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                          : "bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 border-neutral-200/80 dark:border-white/10"
-                      }`}
+                      <Icon className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3
+                        className={`text-xs sm:text-sm font-extrabold ${currentTheme.textPrimary} leading-snug tracking-tight truncate group-hover:text-emerald-700`}
+                        title={service.name}
+                      >
+                        {service.name}
+                      </h3>
+                      <span
+                        className={`shrink-0 text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${
+                          hasPrice
+                            ? "font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                            : "bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 border-neutral-200/80 dark:border-white/10"
+                        }`}
+                      >
+                        {priceTag}
+                      </span>
+                    </div>
+                    <p
+                      className={`text-xs ${currentTheme.textMuted} leading-relaxed font-normal line-clamp-2`}
                     >
-                      {priceTag}
+                      {service.description ||
+                        "Atendimento especializado com alto padrão de qualidade e dedicação."}
+                    </p>
+                    <span className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      <MessageCircle className="h-3 w-3 shrink-0" />
+                      <span>Pedir no WhatsApp</span>
                     </span>
                   </div>
-                  <p
-                    className={`text-xs ${currentTheme.textMuted} leading-relaxed font-normal line-clamp-2`}
-                  >
-                    {service.description ||
-                      "Atendimento especializado com alto padrão de qualidade e dedicação."}
-                  </p>
-                  <span className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                    <MessageCircle className="h-3 w-3 shrink-0" />
-                    <span>Pedir no WhatsApp</span>
-                  </span>
                 </div>
               </a>
             );

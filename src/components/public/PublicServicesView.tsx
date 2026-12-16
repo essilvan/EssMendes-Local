@@ -161,8 +161,21 @@ export function PublicServicesView({
                   className="group rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 transition-all duration-300 hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:-translate-y-1 hover:border-zinc-300 dark:hover:border-zinc-700 flex flex-col justify-between gap-3.5 cursor-pointer"
                 >
                   {/* Informações do Serviço */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-3">
+                    {service.image_url && (
+                      <div className="relative aspect-16/9 w-full overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-zinc-700/60">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={service.image_url}
+                          alt={service?.name ?? "Foto do serviço"}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-3">
                       <h3 className="text-lg md:text-xl font-bold text-zinc-900 dark:text-zinc-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                         {service?.name ?? ""}
                       </h3>
@@ -183,6 +196,7 @@ export function PublicServicesView({
                     <div className="pt-0.5 flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline">
                       <Eye className="h-3 w-3" />
                       <span>Ver detalhes</span>
+                    </div>
                     </div>
                   </div>
 

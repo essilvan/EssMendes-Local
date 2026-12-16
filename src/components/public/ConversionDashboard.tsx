@@ -204,10 +204,23 @@ export function ConversionDashboard({
                       service?.name || "Serviço"
                     )
                   }
-                  className="group relative rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white dark:bg-zinc-900/90 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:border-emerald-300 dark:hover:border-emerald-500/40 flex flex-col justify-between gap-4 cursor-pointer"
+                  className="group relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white dark:bg-zinc-900/90 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:border-emerald-300 dark:hover:border-emerald-500/40 flex flex-col justify-between gap-4 cursor-pointer"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-3">
+                    {service.image_url && (
+                      <div className="relative aspect-16/9 w-full overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-white/10">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={service.image_url}
+                          alt={service?.name ?? "Foto do serviço"}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-3">
                       <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                         {service?.name ?? ""}
                       </h3>
@@ -224,6 +237,7 @@ export function ConversionDashboard({
                         {service.description}
                       </p>
                     )}
+                    </div>
                   </div>
 
                   {/* Rodapé do Card com indicação visual discreta "Pedir no WhatsApp" */}

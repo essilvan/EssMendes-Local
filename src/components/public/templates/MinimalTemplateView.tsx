@@ -330,9 +330,22 @@ export function MinimalTemplateView({
                       isService: true,
                     })
                   }
-                  className="py-6 flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 group transition-colors cursor-pointer"
+                  className="py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group transition-colors cursor-pointer"
                 >
-                  <div className="space-y-1.5 max-w-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 max-w-2xl">
+                    {service.image_url && (
+                      <div className="relative aspect-16/9 w-full sm:w-40 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={service.image_url}
+                          alt={service?.name ?? "Foto do serviço"}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
                     <div className="flex items-baseline gap-3">
                       <h3 className="text-lg md:text-xl font-bold text-neutral-900 dark:text-white group-hover:text-emerald-600 transition-colors">
                         {service?.name ?? ""}
@@ -353,6 +366,7 @@ export function MinimalTemplateView({
                     <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline">
                       <Eye className="h-3 w-3" />
                       <span>Ver detalhes</span>
+                    </div>
                     </div>
                   </div>
 

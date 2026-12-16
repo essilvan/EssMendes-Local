@@ -25,6 +25,13 @@ export const serviceSchema = z.object({
     if (typeof val === "boolean") return val;
     return val === "true" || val === "on";
   }, z.boolean().optional().default(false)),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(2000, "URL da foto inválida.")
+    .nullable()
+    .optional()
+    .or(z.literal("")),
   isActive: z.boolean().default(true),
 });
 

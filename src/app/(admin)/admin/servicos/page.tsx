@@ -72,6 +72,7 @@ export default async function ServicosPage() {
           ? Number(s.duration_minutes)
           : null,
       show_duration: Boolean(s?.show_duration),
+      image_url: s?.image_url ?? null,
       is_active: Boolean(s?.is_active),
       created_at: s?.created_at || new Date().toISOString(),
       professional: s?.professional?.name
@@ -89,6 +90,7 @@ export default async function ServicosPage() {
     }));
 
   const tenantInfo = {
+    id: tenantContext.tenantId,
     name: tenantName,
     ...(tenantContext.tenant || {}),
     category: profileRes?.data?.business_category || null,

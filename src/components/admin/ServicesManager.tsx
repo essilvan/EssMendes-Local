@@ -1,28 +1,92 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useTransition, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   createServiceAction,
   updateServiceAction,
   toggleServiceStatusAction,
   deleteServiceAction,
+  uploadServicePhotoAction,
 } from "@/services/service.actions";
+import { createClient } from "@/lib/supabase/client";
 import {
   Scissors,
   Plus,
   Edit2,
   Trash2,
-  Clock,
   Clock as ClockIcon,
-  DollarSign,
   CheckCircle2,
   AlertCircle,
   Loader2,
   X,
   ToggleLeft,
   ToggleRight,
+  Image as ImageIcon,
+  Camera,
+  ClipboardPaste,
+  Copy,
+  Check,
 } from "lucide-react";
+
+/**
+ * Comprime imagem client-side via Canvas (máx 1280px, WebP com fallback JPEG)
+ * antes do envio para o bucket `establishment-photos` na pasta `services/{tenantId}/`.
+ */
+async function compressServiceImageViaCanvas(
+  file: File,
+  maxWidth = 1280,
+  quality = 0.78
+): Promise<{ blob: Blob; ext: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Falha ao ler arquivo de imagem."));
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Arquivo de imagem inválido."));
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve({ blob: file, ext: "jpg", mimeType: file.type || "image/jpeg" });
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (webpBlob) => {
+            if (webpBlob && webpBlob.type === "image/webp") {
+              resolve({ blob: webpBlob, ext: "webp", mimeType: "image/webp" });
+              return;
+            }
+            canvas.toBlob(
+              (jpegBlob) => {
+                if (!jpegBlob) {
+                  resolve({ blob: file, ext: "jpg", mimeType: file.type || "image/jpeg" });
+                  return;
+                }
+                resolve({ blob: jpegBlob, ext: "jpg", mimeType: "image/jpeg" });
+              },
+              "image/jpeg",
+              quality
+            );
+          },
+          "image/webp",
+          quality
+        );
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export interface ServiceItem {
   id: string;
@@ -31,6 +95,7 @@ export interface ServiceItem {
   price: number | null;
   duration_minutes: number | null;
   show_duration?: boolean;
+  image_url?: string | null;
   is_active: boolean;
   created_at: string;
   professional?: { name?: string | null } | null;
@@ -42,6 +107,8 @@ export interface ServiceItem {
 interface ServicesManagerProps {
   initialServices: ServiceItem[];
   tenant?: {
+    id?: string | null;
+    slug?: string | null;
     name?: string | null;
     category?: string | null;
     segment?: string | null;
@@ -67,6 +134,17 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   // Erro específico dentro do modal
   const [modalError, setModalError] = useState<string | null>(null);
 
+  // Estados da Foto Ilustrativa & Prompt dentro do modal
+  const [serviceNameInput, setServiceNameInput] = useState("");
+  const [serviceDescInput, setServiceDescInput] = useState("");
+  const [serviceImageUrl, setServiceImageUrl] = useState("");
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [copiedPhotoPrompt, setCopiedPhotoPrompt] = useState(false);
+
+  const serviceGalleryInputRef = useRef<HTMLInputElement>(null);
+  const serviceCameraInputRef = useRef<HTMLInputElement>(null);
+
   // Estado de carregamento geral e por item
   const [isPending, startTransition] = useTransition();
   const [pendingItemId, setPendingItemId] = useState<string | null>(null);
@@ -79,6 +157,11 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   // Abre modal para novo serviço
   const handleOpenCreateModal = () => {
     setEditingService(null);
+    setServiceNameInput("");
+    setServiceDescInput("");
+    setServiceImageUrl("");
+    setPhotoError(null);
+    setCopiedPhotoPrompt(false);
     setModalError(null);
     setIsModalOpen(true);
   };
@@ -86,6 +169,11 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   // Abre modal para edição
   const handleOpenEditModal = (service: ServiceItem) => {
     setEditingService(service);
+    setServiceNameInput(service.name || "");
+    setServiceDescInput(service.description || "");
+    setServiceImageUrl(service.image_url || "");
+    setPhotoError(null);
+    setCopiedPhotoPrompt(false);
     setModalError(null);
     setIsModalOpen(true);
   };
@@ -94,8 +182,196 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingService(null);
+    setPhotoError(null);
+    setCopiedPhotoPrompt(false);
     setModalError(null);
   };
+
+  /**
+   * Comprime a foto via Canvas e salva em `establishment-photos` na pasta `services/{tenantId}/service-${Date.now()}.webp`
+   */
+  const processAndUploadServicePhoto = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) {
+        setPhotoError("Selecione ou cole uma imagem válida (JPG, PNG ou WebP).");
+        return;
+      }
+
+      setPhotoError(null);
+      setIsUploadingPhoto(true);
+
+      try {
+        const { blob, ext, mimeType } = await compressServiceImageViaCanvas(file, 1280, 0.78);
+        const safeTenant = String(tenant?.id || tenant?.slug || "tenant").replace(/[^a-zA-Z0-9_-]/g, "_");
+        const filePath = `services/${safeTenant}/service-${Date.now()}.${ext}`;
+        const compressedFile = new File([blob], `service-photo.${ext}`, { type: mimeType });
+
+        // 1. Upload direto via Supabase Client para o bucket `establishment-photos`
+        const supabase = createClient();
+        const { error: clientUploadError } = await supabase.storage
+          .from("establishment-photos")
+          .upload(filePath, compressedFile, {
+            contentType: mimeType,
+            cacheControl: "3600",
+            upsert: true,
+          });
+
+        if (!clientUploadError) {
+          const {
+            data: { publicUrl },
+          } = supabase.storage.from("establishment-photos").getPublicUrl(filePath);
+          if (publicUrl) {
+            setServiceImageUrl(publicUrl);
+            return;
+          }
+        }
+
+        // 2. Fallback via Server Action autenticada
+        const uploadForm = new FormData();
+        uploadForm.append("file", compressedFile);
+        const serverRes = await uploadServicePhotoAction(uploadForm);
+        if (serverRes.success && serverRes.imageUrl) {
+          setServiceImageUrl(serverRes.imageUrl);
+        } else {
+          setPhotoError(
+            serverRes.error ||
+              clientUploadError?.message ||
+              "Não foi possível enviar a foto do serviço."
+          );
+        }
+      } catch (err: any) {
+        console.error("[ServicesManager] Erro ao enviar foto do serviço:", err);
+        setPhotoError(err?.message || "Erro ao processar e enviar a foto.");
+      } finally {
+        setIsUploadingPhoto(false);
+        if (serviceGalleryInputRef.current) serviceGalleryInputRef.current.value = "";
+        if (serviceCameraInputRef.current) serviceCameraInputRef.current.value = "";
+      }
+    },
+    [tenant?.id, tenant?.slug]
+  );
+
+  const handleServicePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processAndUploadServicePhoto(file);
+  };
+
+  const handleClipboardItemsPaste = useCallback(
+    async (items: DataTransferItemList | null | undefined) => {
+      if (!items || isUploadingPhoto) return false;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type && item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            await processAndUploadServicePhoto(file);
+            return true;
+          }
+        }
+      }
+      return false;
+    },
+    [isUploadingPhoto, processAndUploadServicePhoto]
+  );
+
+  const handlePhotoAreaPaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const handled = await handleClipboardItemsPaste(e.clipboardData?.items);
+    if (handled) {
+      e.preventDefault();
+    }
+  };
+
+  const handlePastePhotoFromButton = async () => {
+    if (isUploadingPhoto || isPending) return;
+    setPhotoError(null);
+
+    if (typeof navigator === "undefined" || !navigator.clipboard?.read) {
+      setPhotoError(
+        "Clique na área da foto e pressione Ctrl+V para colar a imagem copiada."
+      );
+      return;
+    }
+
+    try {
+      const clipboardItems = await navigator.clipboard.read();
+      const supportedTypes = ["image/png", "image/jpeg", "image/webp"];
+      for (const clipItem of clipboardItems) {
+        const matchedType =
+          supportedTypes.find((t) => clipItem.types.includes(t)) ||
+          clipItem.types.find((t) => t.startsWith("image/"));
+        if (matchedType) {
+          const blob = await clipItem.getType(matchedType);
+          const ext = matchedType.includes("png")
+            ? "png"
+            : matchedType.includes("webp")
+            ? "webp"
+            : "jpg";
+          const pastedFile = new File([blob], `pasted-service-${Date.now()}.${ext}`, {
+            type: matchedType,
+          });
+          await processAndUploadServicePhoto(pastedFile);
+          return;
+        }
+      }
+      setPhotoError(
+        "Nenhuma imagem encontrada na área de transferência. Copie uma imagem primeiro ou pressione Ctrl+V."
+      );
+    } catch {
+      setPhotoError(
+        "Não foi possível acessar a área de transferência pelo botão. Pressione Ctrl+V diretamente no modal para colar."
+      );
+    }
+  };
+
+  const handleCopyServicePhotoPrompt = async () => {
+    const cleanName = serviceNameInput.trim();
+    const cleanDesc = serviceDescInput.trim().replace(/\s+/g, " ");
+    if (!cleanName && !cleanDesc) {
+      setPhotoError("Preencha o Nome do Serviço antes de copiar o prompt da foto.");
+      return;
+    }
+
+    setPhotoError(null);
+    const descPart = cleanDesc ? ` - ${cleanDesc.slice(0, 220)}` : "";
+    const promptText = `Crie uma fotografia realista, horizontal (16:9), bem iluminada e sem nenhum texto escrito, ilustrando exatamente este serviço automotivo: ${
+      cleanName || "Serviço automotivo"
+    }${descPart}. Estilo foto editorial de oficina mecânica profissional, foco nítido na peça ou serviço.`;
+
+    try {
+      await navigator.clipboard.writeText(promptText);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = promptText;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+
+    setCopiedPhotoPrompt(true);
+    setTimeout(() => setCopiedPhotoPrompt(false), 3500);
+  };
+
+  // Permite Ctrl+V com imagem em qualquer ponto enquanto o modal de serviço estiver aberto
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onWindowPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const hasImage = Array.from(items).some(
+        (item) => item.type && item.type.startsWith("image/")
+      );
+      if (hasImage) {
+        e.preventDefault();
+        void handleClipboardItemsPaste(items);
+      }
+    };
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [isModalOpen, handleClipboardItemsPaste]);
 
   // Submissão do formulário (Criar ou Editar)
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -137,6 +413,9 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
             show_duration: result.data?.show_duration !== undefined
               ? Boolean(result.data.show_duration)
               : (formData.get("showDuration") === "true" || formData.get("showDuration") === "on"),
+            image_url: result.data?.image_url !== undefined
+              ? result.data.image_url
+              : (formData.get("imageUrl")?.toString().trim() || null),
             is_active: result.data?.is_active !== undefined
               ? Boolean(result.data.is_active)
               : (formData.get("isActive") === "true" || formData.get("isActive") === "on"),
@@ -162,6 +441,7 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                 ? Number(result.data.duration_minutes)
                 : parsedDuration,
             show_duration: result.data.show_duration !== undefined ? Boolean(result.data.show_duration) : (formData.get("showDuration") === "true" || formData.get("showDuration") === "on"),
+            image_url: result.data.image_url !== undefined ? result.data.image_url : (formData.get("imageUrl")?.toString().trim() || null),
             is_active: result.data.is_active !== undefined ? Boolean(result.data.is_active) : (formData.get("isActive") === "true" || formData.get("isActive") === "on"),
             created_at: result.data.created_at || new Date().toISOString(),
             tenant: { name: tenantName },
@@ -331,15 +611,29 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
             return (
               <div
                 key={service.id}
-                className={`flex flex-col justify-between rounded-2xl border p-5 shadow-sm transition bg-white ${
+                className={`flex flex-col justify-between overflow-hidden rounded-2xl border shadow-sm transition bg-white ${
                   service.is_active
                     ? "border-slate-200 hover:border-slate-300"
                     : "border-slate-200 bg-slate-50/70 opacity-75"
                 }`}
               >
                 <div>
-                  {/* Header do Card */}
-                  <div className="flex items-start justify-between gap-2">
+                  {/* Miniatura da Foto Ilustrativa do Serviço */}
+                  {service.image_url && (
+                    <div className="relative aspect-16/9 w-full overflow-hidden bg-slate-100 border-b border-slate-100">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={service.image_url}
+                        alt={service.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  )}
+
+                  <div className="p-5 pb-0">
+                    {/* Header do Card */}
+                    <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span
                         className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -406,10 +700,11 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                       )}
                     </div>
                   )}
+                  </div>
                 </div>
 
                 {/* Detalhes de Preço e Duração */}
-                <div className="mt-5 border-t border-slate-100 pt-4 space-y-3">
+                <div className="mt-5 border-t border-slate-100 px-5 pb-5 pt-4 space-y-3">
                   <div className={`flex items-center text-xs ${shouldShowDuration ? "justify-between" : "justify-start"}`}>
                     {/* Badge de Preço */}
                     <span className="bg-amber-500/10 text-amber-500 text-xs px-2.5 py-1 rounded-full font-medium">
@@ -460,8 +755,8 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
 
       {/* Modal de Criação / Edição de Serviço */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overflow-y-auto">
+          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
             
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
@@ -511,8 +806,9 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                   type="text"
                   required
                   disabled={isPending}
-                  defaultValue={editingService?.name ?? ""}
-                  placeholder="Ex: Corte Masculino Degradê"
+                  value={serviceNameInput}
+                  onChange={(e) => setServiceNameInput(e.target.value)}
+                  placeholder="Ex: Troca de Disco e Pastilha de Freio"
                   className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                 />
               </div>
@@ -596,10 +892,154 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                   name="description"
                   rows={3}
                   disabled={isPending}
-                  defaultValue={editingService?.description || ""}
+                  value={serviceDescInput}
+                  onChange={(e) => setServiceDescInput(e.target.value)}
                   placeholder="Descreva o que está incluso no procedimento, produtos utilizados, etc."
                   className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                 />
+              </div>
+
+              {/* Foto do Serviço (Opcional) */}
+              <div
+                tabIndex={0}
+                onPaste={handlePhotoAreaPaste}
+                className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-100 transition"
+              >
+                <input type="hidden" name="imageUrl" value={serviceImageUrl} />
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+                    Foto do Serviço (Opcional)
+                  </label>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Escolha da galeria, tire foto pela câmera, ou copie o prompt para gerar no Gemini e cole com <strong>Ctrl+V</strong>.
+                  </p>
+                </div>
+
+                {/* Opções práticas de envio */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => serviceGalleryInputRef.current?.click()}
+                    disabled={isUploadingPhoto || isPending}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 px-3 py-2 text-[11px] font-bold transition disabled:opacity-50 cursor-pointer"
+                  >
+                    <ImageIcon className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                    <span>Escolher da Galeria</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => serviceCameraInputRef.current?.click()}
+                    disabled={isUploadingPhoto || isPending}
+                    className="flex items-center justify-center gap-1.5 rounded-lg bg-teal-800 hover:bg-teal-900 text-white px-3 py-2 text-[11px] font-bold transition disabled:opacity-50 cursor-pointer"
+                  >
+                    {isUploadingPhoto ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                        <span>Enviando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="h-3.5 w-3.5 shrink-0" />
+                        <span>Tirar Foto (Câmera)</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handlePastePhotoFromButton}
+                    disabled={isUploadingPhoto || isPending}
+                    className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 text-[11px] font-bold transition disabled:opacity-50 cursor-pointer"
+                  >
+                    <ClipboardPaste className="h-3.5 w-3.5 shrink-0" />
+                    <span>Colar Imagem (Ctrl+V)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyServicePhotoPrompt}
+                    disabled={isUploadingPhoto || isPending}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-bold transition disabled:opacity-50 cursor-pointer ${
+                      copiedPhotoPrompt
+                        ? "bg-emerald-600 text-white"
+                        : "bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white"
+                    }`}
+                  >
+                    {copiedPhotoPrompt ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        <span>Prompt Copiado!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5 shrink-0" />
+                        <span>Copiar Prompt da Foto</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {copiedPhotoPrompt && (
+                  <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>Prompt copiado! Cole no seu gerador de imagens e depois pressione Ctrl+V aqui.</span>
+                  </div>
+                )}
+
+                {photoError && (
+                  <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                    <span>{photoError}</span>
+                  </div>
+                )}
+
+                {/* Inputs ocultos */}
+                <input
+                  ref={serviceGalleryInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleServicePhotoFileChange}
+                />
+                <input
+                  ref={serviceCameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={handleServicePhotoFileChange}
+                />
+
+                {/* Preview imediato */}
+                {serviceImageUrl && (
+                  <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5">
+                    <div className="relative aspect-16/9 w-28 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={serviceImageUrl}
+                        alt={serviceNameInput || "Preview da foto do serviço"}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        <span>Foto pronta para a vitrine</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setServiceImageUrl("")}
+                        disabled={isUploadingPhoto || isPending}
+                        className="inline-flex items-center gap-1 rounded-md bg-red-50 hover:bg-red-100 px-2 py-1 text-[11px] font-bold text-red-600 transition cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                        <span>Remover Foto</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Opções de Exibição e Status */}
