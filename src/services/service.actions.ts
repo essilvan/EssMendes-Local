@@ -26,13 +26,18 @@ export async function createServiceAction(
 
   const rawDuration = formData.get("durationMinutes")?.toString().trim();
 
+  const rawImageUrl =
+    formData.get("imageUrl")?.toString().trim() ??
+    formData.get("image_url")?.toString().trim() ??
+    "";
+
   const rawData = {
     name: formData.get("name")?.toString().trim() || "",
     description: formData.get("description")?.toString().trim() || "",
     price: parsedPrice,
     durationMinutes: rawDuration && rawDuration !== "" ? rawDuration : null,
     showDuration: formData.get("showDuration") === "true" || formData.get("showDuration") === "on",
-    imageUrl: formData.get("imageUrl")?.toString().trim() || null,
+    imageUrl: rawImageUrl || null,
     isActive: formData.get("isActive") === "true" || formData.get("isActive") === "on",
   };
 
@@ -88,12 +93,11 @@ export async function createServiceAction(
     .single();
 
   if (insertRes.error && insertRes.error.message.includes("image_url")) {
-    delete insertPayload.image_url;
-    insertRes = await supabase
-      .from("services")
-      .insert(insertPayload)
-      .select()
-      .single();
+    console.error("[createServiceAction] Coluna image_url ausente na tabela services:", insertRes.error);
+    return {
+      error:
+        "A coluna 'image_url' ainda não existe na tabela 'services' do Supabase. Execute a migration SQL: ALTER TABLE public.services ADD COLUMN IF NOT EXISTS image_url TEXT NULL;",
+    };
   }
 
   if (insertRes.error && insertRes.error.message.includes("show_duration")) {
@@ -130,9 +134,10 @@ export async function createServiceAction(
     return { error: `Erro ao cadastrar serviço no banco: ${error.message}` };
   }
 
-  // Revalidação de cache das páginas afetadas
+  // Revalidação de cache das páginas afetadas (admin e vitrine pública)
   revalidatePath("/admin/servicos");
   revalidatePath("/admin/dashboard");
+  revalidatePath("/");
   if (tenantContext.tenant?.slug) {
     revalidatePath(`/${tenantContext.tenant.slug}`);
   }
@@ -161,6 +166,11 @@ export async function updateServiceAction(
 
   const rawDuration = formData.get("durationMinutes")?.toString().trim();
 
+  const rawImageUrl =
+    formData.get("imageUrl")?.toString().trim() ??
+    formData.get("image_url")?.toString().trim() ??
+    "";
+
   const rawData = {
     id,
     name: formData.get("name")?.toString().trim() || "",
@@ -168,7 +178,7 @@ export async function updateServiceAction(
     price: parsedPrice,
     durationMinutes: rawDuration && rawDuration !== "" ? rawDuration : null,
     showDuration: formData.get("showDuration") === "true" || formData.get("showDuration") === "on",
-    imageUrl: formData.get("imageUrl")?.toString().trim() || null,
+    imageUrl: rawImageUrl || null,
     isActive: formData.get("isActive") === "true" || formData.get("isActive") === "on",
   };
 
@@ -209,14 +219,11 @@ export async function updateServiceAction(
     .single();
 
   if (updateRes.error && updateRes.error.message.includes("image_url")) {
-    delete updatePayload.image_url;
-    updateRes = await supabase
-      .from("services")
-      .update(updatePayload)
-      .eq("id", id)
-      .eq("tenant_id", tenantContext.tenantId)
-      .select()
-      .single();
+    console.error("[updateServiceAction] Coluna image_url ausente na tabela services:", updateRes.error);
+    return {
+      error:
+        "A coluna 'image_url' ainda não existe na tabela 'services' do Supabase. Execute a migration SQL: ALTER TABLE public.services ADD COLUMN IF NOT EXISTS image_url TEXT NULL;",
+    };
   }
 
   if (updateRes.error && updateRes.error.message.includes("show_duration")) {
@@ -259,9 +266,10 @@ export async function updateServiceAction(
     return { error: `Erro ao atualizar serviço no banco: ${error.message}` };
   }
 
-  // Revalidação de cache
+  // Revalidação de cache (admin e vitrine pública)
   revalidatePath("/admin/servicos");
   revalidatePath("/admin/dashboard");
+  revalidatePath("/");
   if (tenantContext.tenant?.slug) {
     revalidatePath(`/${tenantContext.tenant.slug}`);
   }

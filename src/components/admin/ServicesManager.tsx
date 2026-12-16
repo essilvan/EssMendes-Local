@@ -144,6 +144,7 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
 
   const serviceGalleryInputRef = useRef<HTMLInputElement>(null);
   const serviceCameraInputRef = useRef<HTMLInputElement>(null);
+  const photoAreaRef = useRef<HTMLDivElement>(null);
 
   // Estado de carregamento geral e por item
   const [isPending, startTransition] = useTransition();
@@ -287,39 +288,54 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
     setPhotoError(null);
 
     if (typeof navigator === "undefined" || !navigator.clipboard?.read) {
+      photoAreaRef.current?.focus();
       setPhotoError(
-        "Clique na área da foto e pressione Ctrl+V para colar a imagem copiada."
+        "Seu navegador bloqueou a leitura direta pelo botão. Pressione Ctrl+V agora para colar a imagem."
       );
       return;
     }
 
     try {
       const clipboardItems = await navigator.clipboard.read();
-      const supportedTypes = ["image/png", "image/jpeg", "image/webp"];
+      const preferredTypes = ["image/png", "image/jpeg", "image/webp"];
       for (const clipItem of clipboardItems) {
-        const matchedType =
-          supportedTypes.find((t) => clipItem.types.includes(t)) ||
-          clipItem.types.find((t) => t.startsWith("image/"));
-        if (matchedType) {
-          const blob = await clipItem.getType(matchedType);
-          const ext = matchedType.includes("png")
-            ? "png"
-            : matchedType.includes("webp")
-            ? "webp"
-            : "jpg";
-          const pastedFile = new File([blob], `pasted-service-${Date.now()}.${ext}`, {
-            type: matchedType,
-          });
-          await processAndUploadServicePhoto(pastedFile);
-          return;
+        const imageTypes = [
+          ...preferredTypes.filter((t) => clipItem.types.includes(t)),
+          ...clipItem.types.filter(
+            (t) => t.startsWith("image/") && !preferredTypes.includes(t)
+          ),
+        ];
+
+        for (const matchedType of imageTypes) {
+          try {
+            const blob = await clipItem.getType(matchedType);
+            if (blob && blob.size > 0) {
+              const ext = matchedType.includes("png")
+                ? "png"
+                : matchedType.includes("webp")
+                ? "webp"
+                : "jpg";
+              const pastedFile = new File(
+                [blob],
+                `pasted-service-${Date.now()}.${ext}`,
+                { type: matchedType }
+              );
+              await processAndUploadServicePhoto(pastedFile);
+              return;
+            }
+          } catch {
+            // tenta o próximo MIME type disponível no item
+          }
         }
       }
+      photoAreaRef.current?.focus();
       setPhotoError(
-        "Nenhuma imagem encontrada na área de transferência. Copie uma imagem primeiro ou pressione Ctrl+V."
+        "Nenhuma imagem encontrada na área de transferência. Copie uma imagem (PNG, JPG ou WebP) primeiro ou pressione Ctrl+V."
       );
     } catch {
+      photoAreaRef.current?.focus();
       setPhotoError(
-        "Não foi possível acessar a área de transferência pelo botão. Pressione Ctrl+V diretamente no modal para colar."
+        "O navegador bloqueou o acesso ao botão de colar. Pressione Ctrl+V agora neste modal para colar a imagem."
       );
     }
   };
@@ -376,8 +392,15 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   // Submissão do formulário (Criar ou Editar)
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isUploadingPhoto) {
+      setModalError("Aguarde o envio da foto terminar antes de salvar o serviço.");
+      return;
+    }
     setModalError(null);
     const formData = new FormData(event.currentTarget);
+    const cleanImageUrl = serviceImageUrl.trim();
+    formData.set("imageUrl", cleanImageUrl);
+    formData.set("image_url", cleanImageUrl);
 
     startTransition(async () => {
       let result;
@@ -755,7 +778,10 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
 
       {/* Modal de Criação / Edição de Serviço */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overflow-y-auto">
+        <div
+          onPaste={handlePhotoAreaPaste}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overflow-y-auto"
+        >
           <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
             
             {/* Modal Header */}
@@ -901,6 +927,7 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
 
               {/* Foto do Serviço (Opcional) */}
               <div
+                ref={photoAreaRef}
                 tabIndex={0}
                 onPaste={handlePhotoAreaPaste}
                 className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-100 transition"
@@ -1093,10 +1120,15 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                 </button>
                 <button
                   type="submit"
-                  disabled={isPending}
+                  disabled={isPending || isUploadingPhoto}
                   className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800 disabled:opacity-60 disabled:cursor-not-allowed transition"
                 >
-                  {isPending ? (
+                  {isUploadingPhoto ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Enviando foto...</span>
+                    </>
+                  ) : isPending ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       <span>Salvando no banco...</span>
