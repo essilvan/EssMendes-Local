@@ -73,6 +73,12 @@ export default async function ServicosPage() {
           : null,
       show_duration: Boolean(s?.show_duration),
       image_url: s?.image_url ?? null,
+      eyebrow: s?.eyebrow ?? null,
+      tags: Array.isArray(s?.tags)
+        ? s.tags
+        : typeof s?.tags === "string"
+        ? s.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
+        : [],
       is_active: Boolean(s?.is_active),
       created_at: s?.created_at || new Date().toISOString(),
       professional: s?.professional?.name

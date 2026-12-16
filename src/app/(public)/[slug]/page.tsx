@@ -356,6 +356,12 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
           : null,
       show_duration: Boolean(s?.show_duration),
       image_url: s?.image_url ?? null,
+      eyebrow: s?.eyebrow ?? null,
+      tags: Array.isArray(s?.tags)
+        ? s.tags
+        : typeof s?.tags === "string"
+        ? s.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
+        : [],
       is_active: Boolean(s?.is_active),
       created_at: s?.created_at || new Date().toISOString(),
       updated_at: s?.updated_at || s?.created_at || new Date().toISOString(),
@@ -646,6 +652,18 @@ function detectLocalBusinessSchemaType(
           5.0
         ).toFixed(1);
 
+  const schemaCityName =
+    typedProfile?.city ||
+    (tenant as any)?.city ||
+    (typedProfile?.address
+      ? String(typedProfile.address)
+          .split(/[-–,]/)
+          .map((p: string) => p.trim())
+          .filter((p: string) => p.length >= 2 && !/^\d{5}-?\d{3}$/.test(p) && !/^brasil$/i.test(p))
+          .slice(-2)
+          .join(" - ")
+      : "");
+
   const offerCatalogItems = [
     ...activeServices.map((s) => {
       const hasNumericPrice =
@@ -660,6 +678,16 @@ function detectLocalBusinessSchemaType(
           "@type": "Service",
           "name": s.name,
           "description": s.description || `Serviço prestado por ${tenant?.name || "estabelecimento"}`,
+          ...(s.eyebrow ? { "serviceType": s.eyebrow } : {}),
+          ...(s.image_url ? { "image": s.image_url } : {}),
+          ...(schemaCityName
+            ? {
+                "areaServed": {
+                  "@type": "City",
+                  "name": schemaCityName,
+                },
+              }
+            : {}),
         },
         ...(hasNumericPrice
           ? {

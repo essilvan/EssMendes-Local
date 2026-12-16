@@ -35,6 +35,7 @@ import { PublicRestaurantMenuSection } from "../PublicRestaurantMenuSection";
 import { PublicHeroSplit } from "../PublicHeroSplit";
 import { GoogleReviewsCard } from "../GoogleReviewsCard";
 import { ItemDetailModal, type ItemDetailData } from "../ItemDetailModal";
+import { EditorialServicesList } from "../EditorialServicesList";
 import {
   getHeroSubtitle,
   getHeroPills,
@@ -294,105 +295,40 @@ export function MinimalTemplateView({
         />
       </div>
 
-      {/* 2. SERVIÇOS & CARDÁPIO COM PREÇOS CLAROS */}
+      {/* 2. SERVIÇOS & ESPECIALIDADES (Layout Editorial Horizontal) */}
       {services.length > 0 && (
-        <section className="space-y-8">
-          <div className="flex items-baseline justify-between border-b border-neutral-900 dark:border-white pb-3">
-            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-neutral-950 dark:text-white uppercase font-mono">
-              Serviços & Especialidades
+        <section id="servicos" aria-labelledby="servicos-heading" className="space-y-6">
+          <div className="flex items-baseline justify-between pb-2">
+            <h2
+              id="servicos-heading"
+              className="text-lg sm:text-xl font-bold tracking-tight text-neutral-950 dark:text-white uppercase font-mono"
+            >
+              Serviços &amp; Especialidades
             </h2>
             <span className="text-xs font-mono text-neutral-500 dark:text-neutral-400">
               {services.length} itens disponíveis
             </span>
           </div>
 
-          <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
-            {services.map((service) => {
-              const serviceWhatsappUrl = generateWhatsAppUrl(
-                rawPhone,
-                tenant.name,
-                `Olá! Gostaria de agendar o serviço: ${service?.name ?? ""}.`
-              );
-
-              // Só exibir o badge de tempo se houver valor preenchido E (for nicho de agendamento OU o lojista definiu explicitamente com show_duration)
-              const shouldShowDuration = service.duration_minutes && (isTimeBasedNiche || service.show_duration);
-
-              return (
-                <div
-                  key={service.id}
-                  onClick={() =>
-                    setSelectedDetailItem({
-                      title: service?.name ?? "",
-                      description: service.description,
-                      price: service.price,
-                      duration_minutes: service.duration_minutes,
-                      show_duration: service.show_duration,
-                      isService: true,
-                    })
-                  }
-                  className="py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group transition-colors cursor-pointer"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 max-w-2xl">
-                    {service.image_url && (
-                      <div className="relative aspect-16/9 w-full sm:w-40 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200/70 dark:border-neutral-700">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={service.image_url}
-                          alt={service?.name ?? "Foto do serviço"}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      </div>
-                    )}
-
-                    <div className="space-y-1.5">
-                    <div className="flex items-baseline gap-3">
-                      <h3 className="text-lg md:text-xl font-bold text-neutral-900 dark:text-white group-hover:text-emerald-600 transition-colors">
-                        {service?.name ?? ""}
-                      </h3>
-                      {/* Badge de Tempo (Renderização condicional) */}
-                      {shouldShowDuration && (
-                        <span className="text-xs text-neutral-400 flex items-center gap-1 font-mono">
-                          <ClockIcon className="w-3.5 h-3.5"/>
-                          {service.duration_minutes} min
-                        </span>
-                      )}
-                    </div>
-                    {service.description && (
-                      <p className="text-sm text-neutral-600 dark:text-neutral-300 mt-1 line-clamp-2 leading-relaxed">
-                        {service.description}
-                      </p>
-                    )}
-                    <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline">
-                      <Eye className="h-3 w-3" />
-                      <span>Ver detalhes</span>
-                    </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-5 shrink-0 sm:self-center">
-                    <div className="text-right">
-                      {/* Badge de Preço com fundo neutro suave e texto nítido */}
-                      <span className="font-extrabold text-xs text-zinc-900 dark:text-zinc-100 px-3 py-1 rounded-lg bg-zinc-100/90 dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60 shadow-2xs font-mono shrink-0">
-                        {service.price ? `R$ ${Number(service.price).toFixed(2)}` : 'Sob Consulta'}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenBooking(service.id);
-                      }}
-                      className="text-xs font-semibold px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:border-zinc-900 dark:hover:border-white text-zinc-900 dark:text-white hover:bg-zinc-950 hover:text-white dark:hover:bg-white dark:hover:text-zinc-950 transition-all duration-200 active:scale-[0.98] cursor-pointer"
-                    >
-                      Agendar
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <EditorialServicesList
+            tenantId={tenant.id}
+            tenantSlug={tenant.slug}
+            businessName={tenant.name}
+            businessCity={profile?.city || profile?.address || ""}
+            whatsappPhone={rawPhone}
+            services={services}
+            isTimeBasedNiche={isTimeBasedNiche}
+            onSelectService={(service) =>
+              setSelectedDetailItem({
+                title: service?.name ?? "",
+                description: service.description,
+                price: service.price,
+                duration_minutes: service.duration_minutes,
+                show_duration: service.show_duration,
+                isService: true,
+              })
+            }
+          />
         </section>
       )}
 

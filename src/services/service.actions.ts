@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { serviceSchema } from "@/lib/validations/service.schema";
 import { validateServiceLimit } from "@/config/plans";
+import { generateContentWithGemini, extractValidJson } from "@/lib/gemini";
+import { resolveServiceEditorialFallback, parseServiceTags } from "@/utils/service-editorial";
 import { revalidatePath } from "next/cache";
 
 export interface ServiceActionState {
@@ -38,6 +40,8 @@ export async function createServiceAction(
     durationMinutes: rawDuration && rawDuration !== "" ? rawDuration : null,
     showDuration: formData.get("showDuration") === "true" || formData.get("showDuration") === "on",
     imageUrl: rawImageUrl || null,
+    eyebrow: formData.get("eyebrow")?.toString().trim() || null,
+    tags: formData.get("tags")?.toString().trim() || "",
     isActive: formData.get("isActive") === "true" || formData.get("isActive") === "on",
   };
 
@@ -72,9 +76,9 @@ export async function createServiceAction(
     };
   }
 
-  const { name, description, price, durationMinutes, showDuration, imageUrl, isActive } = validation.data;
+  const { name, description, price, durationMinutes, showDuration, imageUrl, eyebrow, tags, isActive } = validation.data;
 
-  // Inserção com tenant_id garantido e fallbacks para colunas do banco
+  // Inserção com tenant_id garantido e fallbacks seguros
   let insertPayload: Record<string, any> = {
     tenant_id: tenantContext.tenantId,
     name,
@@ -83,6 +87,8 @@ export async function createServiceAction(
     duration_minutes: durationMinutes ?? null,
     show_duration: Boolean(showDuration),
     image_url: imageUrl || null,
+    eyebrow: eyebrow ? eyebrow.toUpperCase() : null,
+    tags: tags && tags.length > 0 ? tags : null,
     is_active: isActive,
   };
 
@@ -91,6 +97,21 @@ export async function createServiceAction(
     .insert(insertPayload)
     .select()
     .single();
+
+  // Caso as colunas opcionais eyebrow/tags ainda não tenham sido migradas no banco remoto
+  if (
+    insertRes.error &&
+    (insertRes.error.message.includes("eyebrow") || insertRes.error.message.includes("tags"))
+  ) {
+    console.warn("[createServiceAction] Colunas eyebrow/tags ainda não migradas:", insertRes.error.message);
+    delete insertPayload.eyebrow;
+    delete insertPayload.tags;
+    insertRes = await supabase
+      .from("services")
+      .insert(insertPayload)
+      .select()
+      .single();
+  }
 
   if (insertRes.error && insertRes.error.message.includes("image_url")) {
     console.error("[createServiceAction] Coluna image_url ausente na tabela services:", insertRes.error);
@@ -179,6 +200,8 @@ export async function updateServiceAction(
     durationMinutes: rawDuration && rawDuration !== "" ? rawDuration : null,
     showDuration: formData.get("showDuration") === "true" || formData.get("showDuration") === "on",
     imageUrl: rawImageUrl || null,
+    eyebrow: formData.get("eyebrow")?.toString().trim() || null,
+    tags: formData.get("tags")?.toString().trim() || "",
     isActive: formData.get("isActive") === "true" || formData.get("isActive") === "on",
   };
 
@@ -196,7 +219,7 @@ export async function updateServiceAction(
     return { error: tenantError || "Nenhum estabelecimento associado." };
   }
 
-  const { name, description, price, durationMinutes, showDuration, imageUrl, isActive } = validation.data;
+  const { name, description, price, durationMinutes, showDuration, imageUrl, eyebrow, tags, isActive } = validation.data;
   const supabase = await createClient();
 
   // Atualização restrita pelo ID do serviço E pelo tenant_id (SEM updated_at para evitar erro no schema cache)
@@ -207,6 +230,8 @@ export async function updateServiceAction(
     duration_minutes: durationMinutes !== null && durationMinutes !== undefined && Number(durationMinutes) > 0 ? Number(durationMinutes) : null,
     show_duration: Boolean(showDuration),
     image_url: imageUrl || null,
+    eyebrow: eyebrow ? eyebrow.toUpperCase() : null,
+    tags: tags && tags.length > 0 ? tags : null,
     is_active: isActive,
   };
 
@@ -217,6 +242,22 @@ export async function updateServiceAction(
     .eq("tenant_id", tenantContext.tenantId)
     .select()
     .single();
+
+  if (
+    updateRes.error &&
+    (updateRes.error.message.includes("eyebrow") || updateRes.error.message.includes("tags"))
+  ) {
+    console.warn("[updateServiceAction] Colunas eyebrow/tags ainda não migradas:", updateRes.error.message);
+    delete updatePayload.eyebrow;
+    delete updatePayload.tags;
+    updateRes = await supabase
+      .from("services")
+      .update(updatePayload)
+      .eq("id", id)
+      .eq("tenant_id", tenantContext.tenantId)
+      .select()
+      .single();
+  }
 
   if (updateRes.error && updateRes.error.message.includes("image_url")) {
     console.error("[updateServiceAction] Coluna image_url ausente na tabela services:", updateRes.error);
@@ -410,5 +451,101 @@ export async function uploadServicePhotoAction(
       success: false,
       error: err instanceof Error ? err.message : "Erro ao enviar foto do serviço.",
     };
+  }
+}
+
+/**
+ * 6. Geração de Detalhes SEO com IA (Gemini) para o serviço:
+ *    gera eyebrow (micro-título em caixa alta), descrição técnica clara para SEO local
+ *    e 3 a 5 tags de peças/sub-serviços a partir do nome do serviço.
+ */
+export async function generateServiceSeoDetailsAction(input: {
+  name: string;
+  description?: string;
+  businessCategory?: string | null;
+  tenantName?: string | null;
+}): Promise<{
+  success: boolean;
+  data?: {
+    eyebrow: string;
+    description: string;
+    tags: string[];
+  };
+  error?: string;
+}> {
+  const { data: tenantContext, error: tenantError } = await getAuthenticatedTenant();
+  if (tenantError || !tenantContext?.tenantId) {
+    return {
+      success: false,
+      error: tenantError || "Sessão expirada. Faça login novamente.",
+    };
+  }
+
+  const cleanName = String(input?.name || "").trim();
+  if (cleanName.length < 2) {
+    return {
+      success: false,
+      error: "Digite o Nome do Serviço antes de gerar os detalhes SEO com IA.",
+    };
+  }
+
+  const fallback = resolveServiceEditorialFallback({
+    name: cleanName,
+    description: input.description,
+  });
+
+  if (!process.env.GEMINI_API_KEY) {
+    return { success: true, data: fallback };
+  }
+
+  const niche = input.businessCategory || "Oficina Mecânica / Auto Center";
+  const prompt = `Você é um especialista em SEO Local e copywriting técnico para vitrines de negócios no Brasil.
+A partir do serviço informado, gere ESTRITAMENTE um JSON válido em Português do Brasil (PT-BR) com:
+1. "eyebrow": micro-título editorial curto em CAIXA ALTA (2 a 4 palavras, ex: "PROTEÇÃO DO MOTOR", "DIREÇÃO PRECISA", "SEGURANÇA NA FRENAGEM").
+2. "description": descrição técnica clara, persuasiva e otimizada para SEO local (máximo 220 caracteres, 1 a 2 frases diretas, sem exageros e sem placeholders).
+3. "tags": array com 3 a 5 nomes curtos de peças ou sub-serviços incluídos (ex: ["Óleo do motor", "Filtro de óleo", "Filtro de ar", "Filtro de combustível"]).
+
+DADOS DO SERVIÇO:
+- Nome do serviço: "${cleanName}"
+- Descrição atual (se houver): "${(input.description || "").trim()}"
+- Segmento/Nicho: "${niche}"
+- Empresa: "${input.tenantName || tenantContext.tenant?.name || "Estabelecimento"}"
+
+FORMATO EXATO DO JSON:
+{
+  "eyebrow": "PROTEÇÃO DO MOTOR",
+  "description": "...",
+  "tags": ["...", "...", "...", "..."]
+}`;
+
+  try {
+    const raw = await generateContentWithGemini(prompt, {
+      temperature: 0.35,
+      maxOutputTokens: 400,
+      responseMimeType: "application/json",
+      timeoutMs: 9000,
+    });
+
+    const parsed = extractValidJson(raw, {});
+    const eyebrow =
+      typeof parsed?.eyebrow === "string" && parsed.eyebrow.trim().length >= 3
+        ? parsed.eyebrow.trim().toUpperCase().slice(0, 60)
+        : fallback.eyebrow;
+
+    const description =
+      typeof parsed?.description === "string" && parsed.description.trim().length >= 15
+        ? parsed.description.trim().slice(0, 320)
+        : fallback.description;
+
+    const parsedTags = parseServiceTags(parsed?.tags);
+    const tags = parsedTags.length >= 2 ? parsedTags.slice(0, 5) : fallback.tags;
+
+    return {
+      success: true,
+      data: { eyebrow, description, tags },
+    };
+  } catch (err) {
+    console.warn("[generateServiceSeoDetailsAction] Fallback editorial ativado:", err);
+    return { success: true, data: fallback };
   }
 }

@@ -8,7 +8,9 @@ import {
   toggleServiceStatusAction,
   deleteServiceAction,
   uploadServicePhotoAction,
+  generateServiceSeoDetailsAction,
 } from "@/services/service.actions";
+import { parseServiceTags } from "@/utils/service-editorial";
 import { createClient } from "@/lib/supabase/client";
 import {
   Scissors,
@@ -27,6 +29,8 @@ import {
   ClipboardPaste,
   Copy,
   Check,
+  Sparkles,
+  Tag,
 } from "lucide-react";
 
 /**
@@ -96,6 +100,8 @@ export interface ServiceItem {
   duration_minutes: number | null;
   show_duration?: boolean;
   image_url?: string | null;
+  eyebrow?: string | null;
+  tags?: string[] | null;
   is_active: boolean;
   created_at: string;
   professional?: { name?: string | null } | null;
@@ -134,10 +140,13 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   // Erro específico dentro do modal
   const [modalError, setModalError] = useState<string | null>(null);
 
-  // Estados da Foto Ilustrativa & Prompt dentro do modal
+  // Estados da Foto Ilustrativa, Eyebrow, Tags & IA dentro do modal
   const [serviceNameInput, setServiceNameInput] = useState("");
+  const [serviceEyebrowInput, setServiceEyebrowInput] = useState("");
   const [serviceDescInput, setServiceDescInput] = useState("");
+  const [serviceTagsInput, setServiceTagsInput] = useState("");
   const [serviceImageUrl, setServiceImageUrl] = useState("");
+  const [isGeneratingSeo, setIsGeneratingSeo] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [copiedPhotoPrompt, setCopiedPhotoPrompt] = useState(false);
@@ -159,7 +168,9 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   const handleOpenCreateModal = () => {
     setEditingService(null);
     setServiceNameInput("");
+    setServiceEyebrowInput("");
     setServiceDescInput("");
+    setServiceTagsInput("");
     setServiceImageUrl("");
     setPhotoError(null);
     setCopiedPhotoPrompt(false);
@@ -171,12 +182,44 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   const handleOpenEditModal = (service: ServiceItem) => {
     setEditingService(service);
     setServiceNameInput(service.name || "");
+    setServiceEyebrowInput(service.eyebrow || "");
     setServiceDescInput(service.description || "");
+    setServiceTagsInput(parseServiceTags(service.tags).join(", "));
     setServiceImageUrl(service.image_url || "");
     setPhotoError(null);
     setCopiedPhotoPrompt(false);
     setModalError(null);
     setIsModalOpen(true);
+  };
+
+  // Preenche eyebrow, descrição técnica SEO e tags com Gemini
+  const handleGenerateSeoDetails = async () => {
+    const cleanName = serviceNameInput.trim();
+    if (cleanName.length < 2) {
+      setModalError("Digite o Nome do Serviço antes de preencher os detalhes SEO com IA.");
+      return;
+    }
+    setModalError(null);
+    setIsGeneratingSeo(true);
+    try {
+      const res = await generateServiceSeoDetailsAction({
+        name: cleanName,
+        description: serviceDescInput,
+        businessCategory: tenant?.category || tenant?.segment || tenant?.theme_niche || null,
+        tenantName,
+      });
+      if (!res.success || !res.data) {
+        setModalError(res.error || "Não foi possível gerar os detalhes SEO no momento.");
+        return;
+      }
+      setServiceEyebrowInput(res.data.eyebrow);
+      setServiceDescInput(res.data.description);
+      setServiceTagsInput(res.data.tags.join(", "));
+    } catch {
+      setModalError("Falha ao consultar a IA para preencher os detalhes SEO.");
+    } finally {
+      setIsGeneratingSeo(false);
+    }
   };
 
   // Fecha modal
@@ -401,6 +444,8 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
     const cleanImageUrl = serviceImageUrl.trim();
     formData.set("imageUrl", cleanImageUrl);
     formData.set("image_url", cleanImageUrl);
+    formData.set("eyebrow", serviceEyebrowInput.trim().toUpperCase());
+    formData.set("tags", serviceTagsInput.trim());
 
     startTransition(async () => {
       let result;
@@ -439,6 +484,12 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
             image_url: result.data?.image_url !== undefined
               ? result.data.image_url
               : (formData.get("imageUrl")?.toString().trim() || null),
+            eyebrow: result.data?.eyebrow !== undefined
+              ? result.data.eyebrow
+              : (serviceEyebrowInput.trim().toUpperCase() || null),
+            tags: result.data?.tags !== undefined
+              ? parseServiceTags(result.data.tags)
+              : parseServiceTags(serviceTagsInput),
             is_active: result.data?.is_active !== undefined
               ? Boolean(result.data.is_active)
               : (formData.get("isActive") === "true" || formData.get("isActive") === "on"),
@@ -465,6 +516,8 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                 : parsedDuration,
             show_duration: result.data.show_duration !== undefined ? Boolean(result.data.show_duration) : (formData.get("showDuration") === "true" || formData.get("showDuration") === "on"),
             image_url: result.data.image_url !== undefined ? result.data.image_url : (formData.get("imageUrl")?.toString().trim() || null),
+            eyebrow: result.data.eyebrow !== undefined ? result.data.eyebrow : (serviceEyebrowInput.trim().toUpperCase() || null),
+            tags: result.data.tags !== undefined ? parseServiceTags(result.data.tags) : parseServiceTags(serviceTagsInput),
             is_active: result.data.is_active !== undefined ? Boolean(result.data.is_active) : (formData.get("isActive") === "true" || formData.get("isActive") === "on"),
             created_at: result.data.created_at || new Date().toISOString(),
             tenant: { name: tenantName },
@@ -689,8 +742,13 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                     </button>
                   </div>
 
-                  {/* Título & Descrição */}
-                  <h3 className="mt-3 text-base font-bold text-slate-900 leading-snug">
+                  {/* Micro-título, Título & Descrição */}
+                  {service?.eyebrow && (
+                    <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                      {service.eyebrow}
+                    </p>
+                  )}
+                  <h3 className={`${service?.eyebrow ? "mt-0.5" : "mt-3"} text-base font-bold text-slate-900 leading-snug`}>
                     {service?.name ?? ''}
                   </h3>
                   {service?.description ? (
@@ -701,6 +759,19 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                     <p className="mt-1 text-xs italic text-slate-400">
                       Sem descrição detalhada.
                     </p>
+                  )}
+
+                  {parseServiceTags(service?.tags).length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1">
+                      {parseServiceTags(service?.tags).map((tag, idx) => (
+                        <span
+                          key={`${tag}-${idx}`}
+                          className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
                   )}
 
                   {/* Informações de Profissional, Categoria ou Tenant vinculados se existirem */}
@@ -818,14 +889,34 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
             {/* Modal Form */}
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               
-              {/* Nome */}
+              {/* Nome + Botão "Preencher Detalhes SEO com IA" */}
               <div>
-                <label
-                  htmlFor="name"
-                  className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
-                >
-                  Nome do Serviço *
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="name"
+                    className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
+                  >
+                    Nome do Serviço *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleGenerateSeoDetails}
+                    disabled={isGeneratingSeo || isPending || serviceNameInput.trim().length < 2}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {isGeneratingSeo ? (
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>Gerando SEO...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3 w-3" />
+                        <span>Preencher Detalhes SEO com IA</span>
+                      </>
+                    )}
+                  </button>
+                </div>
                 <input
                   id="name"
                   name="name"
@@ -834,10 +925,72 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                   disabled={isPending}
                   value={serviceNameInput}
                   onChange={(e) => setServiceNameInput(e.target.value)}
-                  placeholder="Ex: Troca de Disco e Pastilha de Freio"
+                  placeholder="Ex: Troca de Óleo e Filtros"
                   className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 disabled:bg-slate-100 disabled:cursor-not-allowed"
                 />
               </div>
+
+              {/* Micro-título (Eyebrow) e Tags (Peças / Sub-serviços) */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="eyebrow"
+                      className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
+                    >
+                      Micro-título (Eyebrow)
+                    </label>
+                    <span className="text-[10px] text-slate-400 font-medium">(Opcional)</span>
+                  </div>
+                  <input
+                    id="eyebrow"
+                    name="eyebrow"
+                    type="text"
+                    maxLength={80}
+                    disabled={isPending}
+                    value={serviceEyebrowInput}
+                    onChange={(e) => setServiceEyebrowInput(e.target.value)}
+                    placeholder="Ex: PROTEÇÃO DO MOTOR"
+                    className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-900 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 disabled:bg-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="tags"
+                      className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-700"
+                    >
+                      <Tag className="h-3 w-3 text-teal-700" />
+                      <span>Peças / Sub-serviços</span>
+                    </label>
+                    <span className="text-[10px] text-slate-400 font-medium">(Vírgula)</span>
+                  </div>
+                  <input
+                    id="tags"
+                    name="tags"
+                    type="text"
+                    disabled={isPending}
+                    value={serviceTagsInput}
+                    onChange={(e) => setServiceTagsInput(e.target.value)}
+                    placeholder="Óleo do motor, Filtro de óleo, Filtro de ar"
+                    className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 disabled:bg-slate-100"
+                  />
+                </div>
+              </div>
+
+              {parseServiceTags(serviceTagsInput).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 -mt-2">
+                  {parseServiceTags(serviceTagsInput).map((tag, idx) => (
+                    <span
+                      key={`${tag}-${idx}`}
+                      className="inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-teal-800"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {/* Preço e Duração */}
               <div className="grid gap-4 sm:grid-cols-2">

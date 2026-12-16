@@ -32,6 +32,26 @@ export const serviceSchema = z.object({
     .nullable()
     .optional()
     .or(z.literal("")),
+  eyebrow: z
+    .string()
+    .trim()
+    .max(80, "O micro-título não pode ultrapassar 80 caracteres.")
+    .nullable()
+    .optional()
+    .or(z.literal("")),
+  tags: z.preprocess((val) => {
+    if (Array.isArray(val)) {
+      return val.map((v) => String(v || "").trim()).filter((v) => v.length >= 2).slice(0, 8);
+    }
+    if (typeof val === "string") {
+      return val
+        .split(/[,;•|]+/)
+        .map((v) => v.trim())
+        .filter((v) => v.length >= 2)
+        .slice(0, 8);
+    }
+    return [];
+  }, z.array(z.string().max(60)).max(8).optional().default([])),
   isActive: z.boolean().default(true),
 });
 

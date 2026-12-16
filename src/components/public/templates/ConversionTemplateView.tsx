@@ -57,6 +57,7 @@ import { MapLocationCard } from "../MapLocationCard";
 import { BusinessAttributes } from "../BusinessAttributes";
 import { AboutBusinessSection } from "../AboutBusinessSection";
 import { ItemDetailModal, type ItemDetailData } from "../ItemDetailModal";
+import { EditorialServicesList } from "../EditorialServicesList";
 import {
   getHeroSubtitle,
   getHeroPills,
@@ -561,17 +562,19 @@ export function ConversionTemplateView({
         </section>
       )}
 
-      {/* 3. SERVIÇOS / CARDÁPIO COM PREÇOS (Para nichos não-restaurante) */}
+      {/* 3. SERVIÇOS / CATÁLOGO COM PREÇOS (Layout Editorial Horizontal SEO Local) */}
       {!isRestaurant && services.length > 0 && (
-        <section className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-neutral-200/80 dark:border-white/10 pb-4">
+        <section id="servicos" aria-labelledby="servicos-heading" className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-2">
             <div className="space-y-1">
-              <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight text-neutral-900 dark:text-white flex items-center gap-2.5">
-                <span>🍽️</span>
-                <span>SERVIÇOS / CARDÁPIO COM PREÇOS</span>
+              <h2
+                id="servicos-heading"
+                className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight text-neutral-900 dark:text-white flex items-center gap-2.5"
+              >
+                <span>NOSSOS SERVIÇOS &amp; CATÁLOGO</span>
               </h2>
               <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
-                Lista de itens atualizados com preços transparentes
+                Lista de serviços atualizados com atendimento direto pelo WhatsApp
               </p>
             </div>
             <span className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 self-start sm:self-auto">
@@ -579,110 +582,25 @@ export function ConversionTemplateView({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {services.map((service) => {
-              const serviceWhatsappUrl = generateWhatsAppUrl(
-                rawPhone,
-                tenant.name,
-                `Olá! Gostaria de pedir ou tirar dúvidas sobre o item: "${service?.name ?? ""}".`
-              );
-
-              // Só exibir o badge de tempo se houver valor preenchido E (for nicho de agendamento OU o lojista definiu explicitamente com show_duration)
-              const shouldShowDuration = service.duration_minutes && (isTimeBasedNiche || service.show_duration);
-
-              return (
-                <div
-                  key={service.id}
-                  onClick={() =>
-                    setSelectedDetailItem({
-                      title: service?.name ?? "",
-                      description: service.description,
-                      price: service.price,
-                      duration_minutes: service.duration_minutes,
-                      show_duration: service.show_duration,
-                      isService: true,
-                    })
-                  }
-                  className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/95 dark:bg-zinc-900/80 backdrop-blur-md p-5 sm:p-6 shadow-xs hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    {service.image_url && (
-                      <div className="relative aspect-16/9 w-full overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-white/10">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={service.image_url}
-                          alt={service?.name ?? "Foto do serviço"}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
-                      {/* Linha com Nome, Linha Pontilhada e Preço */}
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-lg md:text-xl font-bold text-zinc-900 dark:text-zinc-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                        {service?.name ?? ""}
-                      </h3>
-                      <div className="flex-1 mx-3 border-b-2 border-dotted border-zinc-300 dark:border-zinc-700 min-w-4 self-center" />
-                      <div className="shrink-0 text-right">
-                        {/* Badge de Preço com fundo neutro suave e texto nítido */}
-                        <span className="font-extrabold text-xs text-zinc-900 dark:text-zinc-100 px-3 py-1 rounded-lg bg-zinc-100/90 dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60 shadow-2xs font-mono shrink-0">
-                          {service.price ? `R$ ${Number(service.price).toFixed(2)}` : 'Sob Consulta'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {service.description && (
-                      <p className="text-sm text-zinc-600 dark:text-zinc-300 mt-1 line-clamp-2 leading-relaxed">
-                        {service.description}
-                      </p>
-                    )}
-
-                    <div className="pt-0.5 flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline">
-                      <Eye className="h-3 w-3" />
-                      <span>Ver detalhes</span>
-                    </div>
-
-                    {/* Badge de Tempo (Renderização condicional) */}
-                    {shouldShowDuration && (
-                      <div className="flex items-center gap-1.5 text-xs text-zinc-400 dark:text-zinc-500 font-medium pt-1">
-                        <ClockIcon className="w-3.5 h-3.5" />
-                        <span>Duração: {service.duration_minutes} min</span>
-                      </div>
-                    )}
-                    </div>
-                  </div>
-
-                  {/* Ações do Serviço com raios concêntricos e efeito tátil */}
-                  <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between gap-3">
-                    <a
-                      href={serviceWhatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 px-3.5 shadow-sm shadow-emerald-600/15 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5 fill-white text-emerald-600 shrink-0" />
-                      <span>Pedir no WhatsApp</span>
-                    </a>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenBooking(service.id);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 transition-all duration-200 active:scale-[0.98] cursor-pointer"
-                    >
-                      <Calendar className="h-3.5 w-3.5" />
-                      <span>Agendar Horário</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <EditorialServicesList
+            tenantId={tenant.id}
+            tenantSlug={tenant.slug}
+            businessName={tenant.name}
+            businessCity={profile?.city || profile?.address || ""}
+            whatsappPhone={rawPhone}
+            services={services}
+            isTimeBasedNiche={isTimeBasedNiche}
+            onSelectService={(service) =>
+              setSelectedDetailItem({
+                title: service?.name ?? "",
+                description: service.description,
+                price: service.price,
+                duration_minutes: service.duration_minutes,
+                show_duration: service.show_duration,
+                isService: true,
+              })
+            }
+          />
 
           {/* Modal de Detalhes do Serviço */}
           <ItemDetailModal

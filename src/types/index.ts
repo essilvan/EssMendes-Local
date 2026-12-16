@@ -162,6 +162,7 @@ export interface TenantProfile {
   phone_whatsapp?: string | null;
   phone?: string | null;
   address?: string | null;
+  city?: string | null;
   logo_url?: string | null;
   template_id: string;
   primary_color?: string | null;
@@ -236,6 +237,8 @@ export interface Service {
   show_duration?: boolean;
   is_active: boolean;
   image_url?: string | null;
+  eyebrow?: string | null;
+  tags?: string[] | null;
   created_at: string;
   updated_at?: string;
 }

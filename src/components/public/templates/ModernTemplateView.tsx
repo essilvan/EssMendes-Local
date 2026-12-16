@@ -40,6 +40,7 @@ import { PlacePhotoGallery } from "../PlacePhotoGallery";
 import { MapLocationCard } from "../MapLocationCard";
 import { GoogleReviewsCard } from "../GoogleReviewsCard";
 import { ItemDetailModal, type ItemDetailData } from "../ItemDetailModal";
+import { EditorialServicesList } from "../EditorialServicesList";
 import {
   getHeroSubtitle,
   getHeroPills,
@@ -518,16 +519,19 @@ export function ModernTemplateView({
 
       </section>
 
-      {/* 2. CATÁLOGO DE SERVIÇOS EM BENTO CARDS */}
+      {/* 2. CATÁLOGO DE SERVIÇOS EM LAYOUT EDITORIAL HORIZONTAL */}
       {services.length > 0 && (
-        <section className="space-y-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-zinc-200/80 dark:border-white/10 pb-4">
+        <section id="servicos" aria-labelledby="servicos-heading" className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-2">
             <div className="space-y-1">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                <span>Catálogo & Cardápio</span>
+                <span>Catálogo &amp; Serviços</span>
               </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-zinc-50 tracking-tight">
-                Serviços & Especialidades
+              <h2
+                id="servicos-heading"
+                className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-zinc-50 tracking-tight"
+              >
+                Serviços &amp; Especialidades
               </h2>
             </div>
             <button
@@ -535,91 +539,30 @@ export function ModernTemplateView({
               onClick={() => onOpenBooking()}
               className="text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
             >
-              <span>Ver todos & Agendar</span>
+              <span>Ver todos &amp; Agendar</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {services.map((service) => {
-              // Só exibir o badge de tempo se houver valor preenchido E (for nicho de agendamento OU o lojista definiu explicitamente com show_duration)
-              const shouldShowDuration = service.duration_minutes && (isTimeBasedNiche || service.show_duration);
-
-              return (
-                <div
-                  key={service.id}
-                  onClick={() =>
-                    setSelectedDetailItem({
-                      title: service?.name ?? "",
-                      description: service.description,
-                      price: service.price,
-                      duration_minutes: service.duration_minutes,
-                      show_duration: service.show_duration,
-                      isService: true,
-                    })
-                  }
-                  className="rounded-3xl border border-zinc-200/80 dark:border-white/10 bg-white/95 dark:bg-zinc-900/80 backdrop-blur-md p-6 shadow-sm hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between space-y-5 group cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    {service.image_url && (
-                      <div className="relative aspect-16/9 w-full overflow-hidden rounded-2xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-white/10">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={service.image_url}
-                          alt={service?.name ?? "Foto do serviço"}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      </div>
-                    )}
-
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-lg md:text-xl font-bold text-zinc-900 dark:text-zinc-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                        {service?.name ?? ""}
-                      </h3>
-                      {/* Badge de Preço com fundo neutro suave e texto nítido */}
-                      <span className="font-extrabold text-xs text-zinc-900 dark:text-zinc-100 px-3 py-1 rounded-lg bg-zinc-100/90 dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60 shadow-2xs font-mono shrink-0">
-                        {service.price ? `R$ ${Number(service.price).toFixed(2)}` : 'Sob Consulta'}
-                      </span>
-                    </div>
-
-                    {service.description && (
-                      <p className="text-sm text-zinc-600 dark:text-zinc-300 mt-1 line-clamp-2 leading-relaxed">
-                        {service.description}
-                      </p>
-                    )}
-
-                    <div className="pt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 group-hover:underline">
-                      <Eye className="h-3 w-3" />
-                      <span>Ver detalhes</span>
-                    </div>
-                  </div>
-
-                  <div className={`flex items-center ${shouldShowDuration ? "justify-between" : "justify-end"} pt-4 border-t border-zinc-100 dark:border-white/10`}>
-                    {/* Badge de Tempo (Renderização condicional) */}
-                    {shouldShowDuration && (
-                      <span className="text-xs text-zinc-400 dark:text-zinc-500 flex items-center gap-1 font-medium">
-                        <ClockIcon className="w-3.5 h-3.5"/>
-                        {service.duration_minutes} min
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenBooking(service.id);
-                      }}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xs"
-                      style={{ backgroundColor: brandColor, color: contrastText }}
-                    >
-                      <span>Agendar</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <EditorialServicesList
+            tenantId={tenant.id}
+            tenantSlug={tenant.slug}
+            businessName={tenant.name}
+            businessCity={profile?.city || profile?.address || ""}
+            whatsappPhone={rawPhone}
+            services={services}
+            isTimeBasedNiche={isTimeBasedNiche}
+            onSelectService={(service) =>
+              setSelectedDetailItem({
+                title: service?.name ?? "",
+                description: service.description,
+                price: service.price,
+                duration_minutes: service.duration_minutes,
+                show_duration: service.show_duration,
+                isService: true,
+              })
+            }
+          />
 
           {/* Modal de Detalhes do Serviço */}
           <ItemDetailModal

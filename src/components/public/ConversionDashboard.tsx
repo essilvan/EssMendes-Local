@@ -21,6 +21,7 @@ import {
 import type { NicheThemeConfig } from "@/config/tenant-themes";
 import { NICHE_THEMES } from "@/config/tenant-themes";
 import { ItemDetailModal, type ItemDetailData } from "./ItemDetailModal";
+import { EditorialServicesList } from "./EditorialServicesList";
 
 interface ConversionDashboardProps {
   tenant: {
@@ -125,13 +126,14 @@ export function ConversionDashboard({
     <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       
       {/* =========================================================================
-          COLUNA 1: Nossos Serviços (Catálogo Universal de Serviços)
+          COLUNA 1: Nossos Serviços (Layout Editorial Horizontal SEO Local)
          ========================================================================= */}
-      <div
+      <section
         id="servicos"
+        aria-labelledby="servicos-heading"
         className={`${catalogColSpan} rounded-3xl ${currentTheme.bgCard} border border-neutral-200/80 dark:border-white/10 p-6 sm:p-8 space-y-6 shadow-xl shadow-black/5`}
       >
-        <div className={`flex items-center justify-between border-b border-neutral-200/80 dark:border-white/10 pb-4`}>
+        <div className="flex items-center justify-between pb-2">
           <div>
             <div
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${currentTheme.badgeBg} ${currentTheme.badgeText}`}
@@ -139,9 +141,12 @@ export function ConversionDashboard({
               <span>{currentTheme.icons?.services || "🛠️"}</span>
               <span>Nossos Serviços</span>
             </div>
-            <h3 className={`mt-1.5 text-lg sm:text-xl font-extrabold ${currentTheme.textPrimary} tracking-tight`}>
-              Catálogo & Preços
-            </h3>
+            <h2
+              id="servicos-heading"
+              className={`mt-1.5 text-xl sm:text-2xl font-extrabold ${currentTheme.textPrimary} tracking-tight`}
+            >
+              Catálogo &amp; Preços
+            </h2>
           </div>
 
           <span className={`text-xs font-semibold ${currentTheme.badgeText} ${currentTheme.badgeBg} px-3 py-1 rounded-full`}>
@@ -149,7 +154,7 @@ export function ConversionDashboard({
           </span>
         </div>
 
-        {/* Lista de Cards de Serviços Reais */}
+        {/* Lista Editorial Horizontal de Serviços Reais */}
         {services.length === 0 ? (
           <div className="text-center py-8 text-neutral-500 text-xs space-y-2">
             <p className={`font-semibold ${currentTheme.textPrimary}`}>Nenhum serviço cadastrado no momento.</p>
@@ -158,120 +163,26 @@ export function ConversionDashboard({
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {services.map((service) => {
-              const isDemoTenant = Boolean(
-                (tenant as any)?.is_demo ||
-                  String(tenant?.slug || "").startsWith("demo-")
-              );
-              const hasPrice =
-                !isDemoTenant &&
-                service.price !== null &&
-                service.price !== undefined &&
-                Number(service.price) > 0;
-              const phone =
-                profile?.phone_whatsapp ||
-                profile?.phone ||
-                (tenant as any)?.whatsapp ||
-                (tenant as any)?.phone ||
-                "";
-              const cleanWaPhone = phone ? sanitizePhoneNumber(phone) : "";
-              const priceSuffix = hasPrice
-                ? ` (${formatCurrency(Number(service.price))})`
-                : "";
-              const whatsappOrderText = `Olá! Vi o site de vocês e gostaria de atendimento/orçamento para o serviço: *${service?.name ?? ""}*${priceSuffix}`;
-              const serviceWhatsappUrl = cleanWaPhone
-                ? `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(
-                    whatsappOrderText
-                  )}`
-                : `https://wa.me/?text=${encodeURIComponent(whatsappOrderText)}`;
-
-              // Só exibir o badge de tempo se houver valor preenchido E (for nicho de agendamento OU o lojista definiu explicitamente com show_duration)
-              const shouldShowDuration =
-                service.duration_minutes &&
-                (isTimeBasedNiche || service.show_duration);
-
-              return (
-                <a
-                  key={service.id}
-                  href={serviceWhatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() =>
-                    trackStoreEvent(
-                      tenant.id,
-                      "whatsapp_click",
-                      service?.name || "Serviço"
-                    )
-                  }
-                  className="group relative overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white dark:bg-zinc-900/90 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-zinc-200/50 dark:hover:shadow-zinc-950/50 hover:border-emerald-300 dark:hover:border-emerald-500/40 flex flex-col justify-between gap-4 cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    {service.image_url && (
-                      <div className="w-full aspect-video overflow-hidden rounded-t-xl rounded-b-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/60 dark:border-white/10">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={service.image_url}
-                          alt={service?.name ?? "Foto do serviço"}
-                          loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                        {service?.name ?? ""}
-                      </h3>
-                      {/* Preço em destaque com fundo neutro suave e texto nítido */}
-                      <span className="font-extrabold text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 shrink-0 px-3 py-1 rounded-lg bg-zinc-100/90 dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60 shadow-2xs font-mono">
-                        {hasPrice
-                          ? formatCurrency(Number(service.price))
-                          : "Sob Consulta"}
-                      </span>
-                    </div>
-
-                    {service.description && (
-                      <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-relaxed">
-                        {service.description}
-                      </p>
-                    )}
-                    </div>
-                  </div>
-
-                  {/* Rodapé do Card com indicação visual discreta "Pedir no WhatsApp" */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3.5 border-t border-zinc-100 dark:border-zinc-800">
-                    {shouldShowDuration ? (
-                      <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                        <ClockIcon className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
-                        <span>{service.duration_minutes} min</span>
-                      </div>
-                    ) : (
-                      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                        Atendimento direto
-                      </span>
-                    )}
-
-                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-[#25D366]/12 group-hover:bg-[#25D366] group-hover:text-white group-hover:border-[#25D366] px-3.5 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 transition-all duration-200 shadow-2xs">
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 448 512"
-                        className="h-3.5 w-3.5 shrink-0 fill-current"
-                        aria-hidden="true"
-                      >
-                        <path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7 .9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z" />
-                      </svg>
-                      <span>Pedir no WhatsApp</span>
-                      <ArrowRight className="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                    </span>
-                  </div>
-                </a>
-              );
-            })}
-          </div>
+          <EditorialServicesList
+            tenantId={tenant.id}
+            tenantSlug={tenant.slug}
+            businessName={tenant.name}
+            businessCity={profile?.city || (tenant as any)?.city || profile?.address || ""}
+            whatsappPhone={
+              profile?.phone_whatsapp ||
+              profile?.phone ||
+              (tenant as any)?.whatsapp ||
+              (tenant as any)?.phone ||
+              ""
+            }
+            services={services}
+            isTimeBasedNiche={isTimeBasedNiche}
+            isDemoTenant={Boolean(
+              (tenant as any)?.is_demo || String(tenant?.slug || "").startsWith("demo-")
+            )}
+          />
         )}
-      </div>
+      </section>
 
       {/* Modal de Detalhes do Serviço */}
       <ItemDetailModal
