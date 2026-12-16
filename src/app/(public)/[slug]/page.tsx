@@ -238,7 +238,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
       .maybeSingle(),
     supabase
       .from("services")
-      .select("id, tenant_id, name, description, price, duration_minutes, show_duration, is_active, image_url, created_at, updated_at")
+      .select("*")
       .eq("tenant_id", tenant.id)
       .eq("is_active", true)
       .order("name", { ascending: true }),
@@ -337,6 +337,9 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
   }));
 
   // 2.3 Tratamento Seguro e Tipagem dos Serviços
+  if (servicesRes.error) {
+    console.error("[PublicSlugPage] Erro ao carregar serviços públicos:", servicesRes.error);
+  }
   const activeServices: Service[] = (servicesRes.data || [])
     .filter(Boolean)
     .map((s: any) => ({
