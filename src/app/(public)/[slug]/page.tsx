@@ -7,6 +7,7 @@ import { getPublicRestaurantMenuAction } from "@/services/restaurant.actions";
 import { sanitizePhoneNumber } from "@/utils/phone";
 import { getBusinessStatus } from "@/utils/opening-hours";
 import { extractNeighborhoodAndCity, sanitizeDescription } from "@/utils/address";
+import { buildTenantIconsMetadata } from "@/lib/favicon";
 import type { Service, TenantProfile, PortfolioItem, TenantReview, TenantPost, TenantProduct, TenantProfessional } from "@/types";
 
 interface PublicPageProps {
@@ -71,6 +72,7 @@ export async function generateMetadata({
     return {
       title: "EssMendes Local | Agendamentos",
       description: "Plataforma de presença digital e agendamento de serviços locais.",
+      icons: buildTenantIconsMetadata({ niche: "automotive" }),
     };
   }
 
@@ -155,41 +157,21 @@ export async function generateMetadata({
     ])
   ).filter(Boolean);
 
-  const tenantLogoUrl =
-    (profile?.logo_url && /^https?:\/\//i.test(profile.logo_url) ? profile.logo_url : null) ||
-    ((tenant as any)?.logo_url && /^https?:\/\//i.test((tenant as any).logo_url)
-      ? String((tenant as any).logo_url)
-      : null);
-
-  const nicheRaw = String(
-    (tenant as any)?.theme_niche ||
+  const icons = buildTenantIconsMetadata({
+    logoUrl: profile?.logo_url || (tenant as any)?.logo_url || null,
+    niche:
+      (tenant as any)?.niche ||
+      (tenant as any)?.theme_niche ||
       profile?.business_category ||
       (tenant as any)?.category ||
-      "automotive"
-  ).trim();
-  const themePrimaryColor = String(
-    (tenant as any)?.theme_settings?.primaryColor || ""
-  ).trim();
-  const colorQuery = /^#[0-9a-fA-F]{6}$/.test(themePrimaryColor)
-    ? `&color=${encodeURIComponent(themePrimaryColor)}`
-    : "";
-  const dynamicFaviconUrl =
-    tenantLogoUrl ||
-    `/api/favicon?niche=${encodeURIComponent(nicheRaw || "automotive")}${colorQuery}`;
+      "automotive",
+    primaryColor: (tenant as any)?.theme_settings?.primaryColor || null,
+  });
 
   return {
     title,
     description,
-    icons: {
-      icon: [
-        {
-          url: dynamicFaviconUrl,
-          ...(tenantLogoUrl ? {} : { type: "image/svg+xml" }),
-        },
-      ],
-      shortcut: dynamicFaviconUrl,
-      apple: dynamicFaviconUrl,
-    },
+    icons,
     alternates: {
       canonical: canonicalUrl,
     },
