@@ -148,6 +148,7 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
   const [serviceImageUrl, setServiceImageUrl] = useState("");
   const [isGeneratingSeo, setIsGeneratingSeo] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const isUploadingPhotoRef = useRef(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [copiedPhotoPrompt, setCopiedPhotoPrompt] = useState(false);
 
@@ -236,11 +237,13 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
    */
   const processAndUploadServicePhoto = useCallback(
     async (file: File) => {
-      if (!file.type.startsWith("image/")) {
+      if (isUploadingPhotoRef.current) return;
+      if (!file.type || !file.type.startsWith("image/")) {
         setPhotoError("Selecione ou cole uma imagem válida (JPG, PNG ou WebP).");
         return;
       }
 
+      isUploadingPhotoRef.current = true;
       setPhotoError(null);
       setIsUploadingPhoto(true);
 
@@ -287,6 +290,7 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
         console.error("[ServicesManager] Erro ao enviar foto do serviço:", err);
         setPhotoError(err?.message || "Erro ao processar e enviar a foto.");
       } finally {
+        isUploadingPhotoRef.current = false;
         setIsUploadingPhoto(false);
         if (serviceGalleryInputRef.current) serviceGalleryInputRef.current.value = "";
         if (serviceCameraInputRef.current) serviceCameraInputRef.current.value = "";
@@ -301,46 +305,23 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
     await processAndUploadServicePhoto(file);
   };
 
-  const handleClipboardItemsPaste = useCallback(
-    async (items: DataTransferItemList | null | undefined) => {
-      if (!items || isUploadingPhoto) return false;
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.type && item.type.startsWith("image/")) {
-          const file = item.getAsFile();
-          if (file) {
-            await processAndUploadServicePhoto(file);
-            return true;
-          }
-        }
-      }
-      return false;
-    },
-    [isUploadingPhoto, processAndUploadServicePhoto]
-  );
-
-  const handlePhotoAreaPaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
-    const handled = await handleClipboardItemsPaste(e.clipboardData?.items);
-    if (handled) {
-      e.preventDefault();
-    }
-  };
-
   const handlePastePhotoFromButton = async () => {
-    if (isUploadingPhoto || isPending) return;
+    if (isUploadingPhotoRef.current || isUploadingPhoto || isPending) return;
     setPhotoError(null);
+
+    const permissionErrorMsg =
+      "O navegador bloqueou o acesso ao botão. Clique no modal e pressione Ctrl+V diretamente.";
 
     if (typeof navigator === "undefined" || !navigator.clipboard?.read) {
       photoAreaRef.current?.focus();
-      setPhotoError(
-        "Seu navegador bloqueou a leitura direta pelo botão. Pressione Ctrl+V agora para colar a imagem."
-      );
+      setPhotoError(permissionErrorMsg);
       return;
     }
 
     try {
       const clipboardItems = await navigator.clipboard.read();
       const preferredTypes = ["image/png", "image/jpeg", "image/webp"];
+
       for (const clipItem of clipboardItems) {
         const imageTypes = [
           ...preferredTypes.filter((t) => clipItem.types.includes(t)),
@@ -371,15 +352,21 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
           }
         }
       }
+
       photoAreaRef.current?.focus();
       setPhotoError(
         "Nenhuma imagem encontrada na área de transferência. Copie uma imagem (PNG, JPG ou WebP) primeiro ou pressione Ctrl+V."
       );
-    } catch {
+    } catch (err: any) {
       photoAreaRef.current?.focus();
-      setPhotoError(
-        "O navegador bloqueou o acesso ao botão de colar. Pressione Ctrl+V agora neste modal para colar a imagem."
-      );
+      const isPermissionError =
+        err?.name === "NotAllowedError" ||
+        err?.name === "SecurityError" ||
+        /permission|denied|notallowed|blocked/i.test(String(err?.message || ""));
+      if (!isPermissionError) {
+        console.warn("[ServicesManager] Erro ao ler área de transferência via botão:", err);
+      }
+      setPhotoError(permissionErrorMsg);
     }
   };
 
@@ -414,23 +401,54 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
     setTimeout(() => setCopiedPhotoPrompt(false), 3500);
   };
 
-  // Permite Ctrl+V com imagem em qualquer ponto enquanto o modal de serviço estiver aberto
+  // Listener global de paste enquanto o modal de serviço estiver aberto
   useEffect(() => {
     if (!isModalOpen) return;
-    const onWindowPaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      const hasImage = Array.from(items).some(
-        (item) => item.type && item.type.startsWith("image/")
-      );
-      if (hasImage) {
-        e.preventDefault();
-        void handleClipboardItemsPaste(items);
+
+    const handleGlobalPaste = (e: ClipboardEvent) => {
+      if (isUploadingPhotoRef.current) return;
+
+      let imageFile: File | null = null;
+
+      // 1. Verifica primeiro e.clipboardData.files
+      const files = e.clipboardData?.files;
+      if (files && files.length > 0) {
+        for (let i = 0; i < files.length; i++) {
+          const candidate = files[i];
+          if (candidate.type && candidate.type.startsWith("image/")) {
+            imageFile = candidate;
+            break;
+          }
+        }
       }
+
+      // 2. Se não encontrou em files, percorre e.clipboardData.items
+      if (!imageFile) {
+        const items = e.clipboardData?.items;
+        if (items && items.length > 0) {
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
+              const extracted = item.getAsFile();
+              if (extracted) {
+                imageFile = extracted;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      // Se houver apenas texto (sem imagem), não bloqueia o paste normal em inputs/textareas
+      if (!imageFile) return;
+
+      e.preventDefault();
+      void processAndUploadServicePhoto(imageFile);
     };
-    window.addEventListener("paste", onWindowPaste);
-    return () => window.removeEventListener("paste", onWindowPaste);
-  }, [isModalOpen, handleClipboardItemsPaste]);
+
+    window.addEventListener("paste", handleGlobalPaste);
+    return () => window.removeEventListener("paste", handleGlobalPaste);
+  }, [isModalOpen, processAndUploadServicePhoto]);
 
   // Submissão do formulário (Criar ou Editar)
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -850,7 +868,6 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
       {/* Modal de Criação / Edição de Serviço */}
       {isModalOpen && (
         <div
-          onPaste={handlePhotoAreaPaste}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs overflow-y-auto"
         >
           <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
@@ -1082,7 +1099,6 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
               <div
                 ref={photoAreaRef}
                 tabIndex={0}
-                onPaste={handlePhotoAreaPaste}
                 className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-100 transition"
               >
                 <input type="hidden" name="imageUrl" value={serviceImageUrl} />
