@@ -5,6 +5,7 @@ import { ProfileForm } from "@/components/admin/ProfileForm";
 import { StorePerformanceAndRankingPanel } from "@/components/admin/StorePerformanceAndRankingPanel";
 import { TenantSlugEditor } from "@/components/admin/TenantSlugEditor";
 import { buildDefaultRankingKeyword } from "@/utils/ranking-keyword";
+import { resolveShowBookingWidget } from "@/utils/booking-widget";
 import type { GoogleRankingRecord } from "@/app/api/check-ranking/route";
 import {
   getStoreEventsSummary,
@@ -218,6 +219,7 @@ export default async function ConfiguracoesPage() {
       safeTenant.service_fee_percent !== undefined
         ? Number(safeTenant.service_fee_percent)
         : 10,
+    showBookingWidget: resolveShowBookingWidget(safeTenant, safeProfile),
     rating:
       safeProfile.google_rating ?? safeProfile.rating ?? safeTenant.google_rating
         ? Number(

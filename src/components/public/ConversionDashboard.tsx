@@ -6,6 +6,7 @@ import { BeforeAfterShowcase } from "./BeforeAfterShowcase";
 import { BookingWidgetCard } from "./BookingWidgetCard";
 import { sanitizePhoneNumber } from "@/utils/phone";
 import { trackStoreEvent } from "@/utils/track-store-event";
+import { resolveShowBookingWidget } from "@/utils/booking-widget";
 import {
   Sparkles,
   Clock,
@@ -89,15 +90,9 @@ export function ConversionDashboard({
   const hasCoupon = Boolean(couponData && couponData.code);
   const hasPortfolio = portfolioItems && portfolioItems.length > 0;
   const hasMiddleColumn = hasPortfolio || hasCoupon;
-  const hideBookingWidget = Boolean(
-    tenant?.theme_settings?.hide_booking_widget ||
-      tenant?.theme_settings?.whatsapp_direct_only ||
-      tenant?.permissions?.bookings === false
-  );
-  const catalogColSpan = hideBookingWidget
-    ? hasMiddleColumn
-      ? "lg:col-span-8"
-      : "lg:col-span-12"
+  const showBookingWidget = resolveShowBookingWidget(tenant, profile);
+  const catalogColSpan = !showBookingWidget
+    ? "col-span-full w-full"
     : hasMiddleColumn
     ? "lg:col-span-4"
     : "lg:col-span-7";
@@ -203,7 +198,7 @@ export function ConversionDashboard({
           COLUNA 2: Antes & Depois + Banner de Cupom Real (se houver dados reais)
          ========================================================================= */}
       {hasMiddleColumn && (
-        <div className="lg:col-span-4 space-y-6">
+        <div className={showBookingWidget ? "lg:col-span-4 space-y-6" : "col-span-full space-y-6"}>
           {/* Card Antes & Depois (Apenas itens reais do banco) */}
           {hasPortfolio && <BeforeAfterShowcase items={portfolioItems} theme={currentTheme} />}
 
@@ -265,9 +260,9 @@ export function ConversionDashboard({
       )}
 
       {/* =========================================================================
-          COLUNA 3: Widget de Agendamento em 3 Passos (oculto se atendimento direto via WhatsApp)
+          COLUNA 3: Widget de Agendamento em 3 Passos (opcional por configuração/nicho)
          ========================================================================= */}
-      {!hideBookingWidget && (
+      {showBookingWidget && (
         <div className={hasMiddleColumn ? "lg:col-span-4" : "lg:col-span-5"}>
           <BookingWidgetCard
             tenantId={tenant.id}

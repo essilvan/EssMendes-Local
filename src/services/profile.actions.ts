@@ -47,6 +47,7 @@ export async function updateTenantProfileAction(
     serviceFeePercent: formData.get("serviceFeePercent")
       ? Number(formData.get("serviceFeePercent"))
       : 10,
+    showBookingWidget: formData.get("showBookingWidget") === "true",
   };
 
   // 1. Validação com Zod
@@ -76,6 +77,7 @@ export async function updateTenantProfileAction(
     coverImageUrl,
     serviceFeeEnabled,
     serviceFeePercent,
+    showBookingWidget,
   } = validation.data;
 
   // 2. Obter tenant_id e usuário autenticado com tratamento de erros
@@ -130,16 +132,21 @@ export async function updateTenantProfileAction(
         ? Math.floor(Number(reviewCount))
         : 0;
 
+    const resolvedShowBookingWidget = Boolean(showBookingWidget);
+
     const tenantUpdateData: Record<string, any> = {
       name: companyName,
       niche: themeNiche || "servicos",
       theme_niche: themeNiche || "servicos",
       google_rating: normalizedRating,
       google_reviews_count: normalizedReviewCount,
+      show_booking_widget: resolvedShowBookingWidget,
       theme_settings: {
         template_id: templateId || "premium",
         niche: themeNiche || "servicos",
         primary_color: primaryColor || "#0d9488",
+        show_booking_widget: resolvedShowBookingWidget,
+        hide_booking_widget: !resolvedShowBookingWidget,
       },
       updated_at: new Date().toISOString(),
     };
@@ -164,10 +171,20 @@ export async function updateTenantProfileAction(
       tenantUpdateData.service_fee_percent = Number(serviceFeePercent);
     }
 
-    const { error: tenantError } = await adminSupabase
+    let { error: tenantError } = await adminSupabase
       .from("tenants")
       .update(tenantUpdateData)
       .eq("id", tenantId);
+
+    // Fallback gracioso caso a coluna show_booking_widget ainda não tenha sido aplicada no banco remoto
+    if (tenantError && tenantError.code === "PGRST204") {
+      const { show_booking_widget: _ignored, ...fallbackTenantUpdate } = tenantUpdateData;
+      const retryRes = await adminSupabase
+        .from("tenants")
+        .update(fallbackTenantUpdate)
+        .eq("id", tenantId);
+      tenantError = retryRes.error;
+    }
 
     if (tenantError) {
       console.error("[updateTenantProfileAction] Erro no Supabase ao atualizar tabela 'tenants':", tenantError);
@@ -238,7 +255,8 @@ export async function updateTenantProfileAction(
       return { error: `Erro ao salvar perfil do estabelecimento: ${profileError.message}` };
     }
 
-    // 5. Revalidação de Cache das páginas
+    // 5. Revalidação de Cache das páginas (incluindo vitrine pública em subdomínios)
+    revalidatePath("/", "layout");
     revalidatePath("/admin/configuracoes");
     revalidatePath("/admin/perfil");
     revalidatePath("/admin/dashboard");

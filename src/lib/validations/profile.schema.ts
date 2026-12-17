@@ -50,6 +50,7 @@ export const updateProfileSchema = z.object({
   coverImageUrl: z.string().optional().or(z.literal("")),
   serviceFeeEnabled: z.boolean().optional(),
   serviceFeePercent: z.coerce.number().min(0).max(50).optional(),
+  showBookingWidget: z.boolean().optional(),
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

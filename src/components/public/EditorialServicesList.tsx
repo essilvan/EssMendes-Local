@@ -86,10 +86,10 @@ export function EditorialServicesList({
                 : "bg-white hover:bg-slate-50 border-slate-200"
             } ${onSelectService ? "cursor-pointer" : ""}`}
           >
-            <div className="grid grid-cols-1 md:grid-cols-[160px_minmax(0,1fr)_minmax(0,1.25fr)_48px] gap-4 md:gap-6 items-center py-6 px-4">
+            <div className="grid grid-cols-1 md:grid-cols-[200px_minmax(220px,1fr)_minmax(0,1.6fr)_48px] gap-4 md:gap-8 items-center py-6 px-6">
               {/* Coluna 1 (Esquerda — Foto 16:9 ou Placeholder Técnico Elegante) */}
               <div
-                className={`w-full aspect-video md:w-[160px] md:h-[100px] md:aspect-auto shrink-0 rounded-lg overflow-hidden border ${
+                className={`w-full aspect-video md:w-[200px] md:h-[120px] md:aspect-auto shrink-0 rounded-lg overflow-hidden border ${
                   isDark
                     ? "bg-slate-800/80 border-slate-700"
                     : "bg-slate-100 border-slate-200"
@@ -133,7 +133,7 @@ export function EditorialServicesList({
                   {editorial.eyebrow}
                 </p>
                 <h3
-                  className={`font-sans not-italic text-lg md:text-xl font-bold uppercase tracking-tight leading-snug break-words ${
+                  className={`font-sans not-italic text-lg md:text-xl font-bold uppercase tracking-tight leading-snug break-normal ${
                     isDark ? "text-white" : "text-slate-900"
                   }`}
                 >

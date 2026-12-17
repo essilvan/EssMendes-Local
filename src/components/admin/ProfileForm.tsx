@@ -299,6 +299,7 @@ interface ProfileFormProps {
     googleReviewUrl?: string;
     serviceFeeEnabled?: boolean;
     serviceFeePercent?: number;
+    showBookingWidget?: boolean;
     rating?: number | null;
     reviewCount?: number | null;
     slug: string;
@@ -365,6 +366,9 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
   );
   const [serviceFeePercent, setServiceFeePercent] = useState<number>(
     initialData.serviceFeePercent ?? 10
+  );
+  const [showBookingWidget, setShowBookingWidget] = useState<boolean>(
+    Boolean(initialData.showBookingWidget)
   );
   const [isSyncingGoogle, startGoogleSync] = useTransition();
   const [googleSyncFeedback, setGoogleSyncFeedback] = useState<{
@@ -693,9 +697,12 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
               await supabase.from("tenants").update({
                 theme_niche: selectedNiche,
                 theme_settings: {
+                  ...(initialData.themeSettings || {}),
                   template_id: selectedTemplate,
                   niche: selectedNiche,
                   primary_color: primaryColor,
+                  show_booking_widget: showBookingWidget,
+                  hide_booking_widget: !showBookingWidget,
                 },
               }).eq("id", initialData.tenantId);
             } catch (err) {
@@ -1239,6 +1246,49 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
               <p className="mt-1 text-[11px] text-slate-500">
                 Usado automaticamente na tela de confirmação da comanda do cliente e no disparo de avaliação pelo WhatsApp no monitor de pedidos.
               </p>
+            </div>
+
+            {/* Bloco "Faça seu Agendamento" na Vitrine Pública */}
+            <div className="sm:col-span-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-teal-600 shrink-0" />
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                      Exibir bloco &apos;Faça seu Agendamento&apos; na vitrine pública
+                    </p>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Recomendado para barbearias e clínicas. Para oficinas automotivas, recomenda-se deixar desativado para priorizar orçamentos via WhatsApp e expandir o Catálogo de Serviços.
+                  </p>
+                </div>
+
+                <label className="inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0 pt-0.5">
+                  <input
+                    type="hidden"
+                    name="showBookingWidget"
+                    value={showBookingWidget ? "true" : "false"}
+                  />
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showBookingWidget}
+                    onClick={() => setShowBookingWidget((prev) => !prev)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 ${
+                      showBookingWidget ? "bg-teal-600" : "bg-slate-300"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        showBookingWidget ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                  <span className="text-xs font-bold text-slate-800">
+                    {showBookingWidget ? "Ativado" : "Desativado"}
+                  </span>
+                </label>
+              </div>
             </div>
 
             {/* Taxa de Serviço (Garçom - 10% Opcional) */}
