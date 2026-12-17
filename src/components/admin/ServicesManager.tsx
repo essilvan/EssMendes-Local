@@ -268,6 +268,8 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
             data: { publicUrl },
           } = supabase.storage.from("establishment-photos").getPublicUrl(filePath);
           if (publicUrl) {
+            setPhotoError(null);
+            setModalError(null);
             setServiceImageUrl(publicUrl);
             return;
           }
@@ -278,6 +280,8 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
         uploadForm.append("file", compressedFile);
         const serverRes = await uploadServicePhotoAction(uploadForm);
         if (serverRes.success && serverRes.imageUrl) {
+          setPhotoError(null);
+          setModalError(null);
           setServiceImageUrl(serverRes.imageUrl);
         } else {
           setPhotoError(
@@ -310,7 +314,7 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
     setPhotoError(null);
 
     const permissionErrorMsg =
-      "O navegador bloqueou o acesso ao botão. Clique no modal e pressione Ctrl+V diretamente.";
+      "Permissão bloqueada pelo navegador. Clique no modal e pressione Ctrl+V diretamente.";
 
     if (typeof navigator === "undefined" || !navigator.clipboard?.read) {
       photoAreaRef.current?.focus();
@@ -321,8 +325,10 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
     try {
       const clipboardItems = await navigator.clipboard.read();
       const preferredTypes = ["image/png", "image/jpeg", "image/webp"];
+      const foundTypes: string[] = [];
 
       for (const clipItem of clipboardItems) {
+        foundTypes.push(...clipItem.types);
         const imageTypes = [
           ...preferredTypes.filter((t) => clipItem.types.includes(t)),
           ...clipItem.types.filter(
@@ -344,6 +350,7 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
                 `pasted-service-${Date.now()}.${ext}`,
                 { type: matchedType }
               );
+              setPhotoError(null);
               await processAndUploadServicePhoto(pastedFile);
               return;
             }
@@ -353,10 +360,25 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
         }
       }
 
+      const uniqueTypes = Array.from(new Set(foundTypes.filter(Boolean)));
       photoAreaRef.current?.focus();
-      setPhotoError(
-        "Nenhuma imagem encontrada na área de transferência. Copie uma imagem (PNG, JPG ou WebP) primeiro ou pressione Ctrl+V."
-      );
+      if (uniqueTypes.length === 1 && uniqueTypes[0] === "text/plain") {
+        setPhotoError(
+          "A área de transferência contém texto, não uma imagem. Clique com o botão direito na foto e escolha 'Copiar imagem'."
+        );
+      } else if (uniqueTypes.length > 0 && uniqueTypes.every((t) => t.startsWith("text/"))) {
+        setPhotoError(
+          `A área de transferência contém texto (${uniqueTypes.join(", ")}), não uma imagem. Clique com o botão direito na foto e escolha 'Copiar imagem'.`
+        );
+      } else if (uniqueTypes.length > 0) {
+        setPhotoError(
+          `A área de transferência contém ${uniqueTypes.join(", ")}, não uma imagem. Clique com o botão direito na foto e escolha 'Copiar imagem'.`
+        );
+      } else {
+        setPhotoError(
+          "A área de transferência está vazia. Clique com o botão direito na foto e escolha 'Copiar imagem'."
+        );
+      }
     } catch (err: any) {
       photoAreaRef.current?.focus();
       const isPermissionError =
@@ -366,7 +388,11 @@ export function ServicesManager({ initialServices, tenant }: ServicesManagerProp
       if (!isPermissionError) {
         console.warn("[ServicesManager] Erro ao ler área de transferência via botão:", err);
       }
-      setPhotoError(permissionErrorMsg);
+      setPhotoError(
+        isPermissionError
+          ? permissionErrorMsg
+          : `Não foi possível ler a área de transferência (${err?.name || "erro"}). Clique no modal e pressione Ctrl+V diretamente.`
+      );
     }
   };
 
