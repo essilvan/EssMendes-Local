@@ -155,9 +155,41 @@ export async function generateMetadata({
     ])
   ).filter(Boolean);
 
+  const tenantLogoUrl =
+    (profile?.logo_url && /^https?:\/\//i.test(profile.logo_url) ? profile.logo_url : null) ||
+    ((tenant as any)?.logo_url && /^https?:\/\//i.test((tenant as any).logo_url)
+      ? String((tenant as any).logo_url)
+      : null);
+
+  const nicheRaw = String(
+    (tenant as any)?.theme_niche ||
+      profile?.business_category ||
+      (tenant as any)?.category ||
+      "automotive"
+  ).trim();
+  const themePrimaryColor = String(
+    (tenant as any)?.theme_settings?.primaryColor || ""
+  ).trim();
+  const colorQuery = /^#[0-9a-fA-F]{6}$/.test(themePrimaryColor)
+    ? `&color=${encodeURIComponent(themePrimaryColor)}`
+    : "";
+  const dynamicFaviconUrl =
+    tenantLogoUrl ||
+    `/api/favicon?niche=${encodeURIComponent(nicheRaw || "automotive")}${colorQuery}`;
+
   return {
     title,
     description,
+    icons: {
+      icon: [
+        {
+          url: dynamicFaviconUrl,
+          ...(tenantLogoUrl ? {} : { type: "image/svg+xml" }),
+        },
+      ],
+      shortcut: dynamicFaviconUrl,
+      apple: dynamicFaviconUrl,
+    },
     alternates: {
       canonical: canonicalUrl,
     },
