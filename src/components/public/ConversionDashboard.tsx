@@ -131,7 +131,11 @@ export function ConversionDashboard({
       <section
         id="servicos"
         aria-labelledby="servicos-heading"
-        className={`${catalogColSpan} rounded-3xl ${currentTheme.bgCard} border border-neutral-200/80 dark:border-white/10 p-6 sm:p-8 space-y-6 shadow-xl shadow-black/5`}
+        className={`${catalogColSpan} font-sans not-italic rounded-3xl ${currentTheme.bgCard} ${
+          currentTheme.isDark
+            ? "border border-slate-700/70"
+            : "border border-neutral-200/80"
+        } p-6 sm:p-8 space-y-6 shadow-xl shadow-black/5`}
       >
         <div className="flex items-center justify-between pb-2">
           <div>
@@ -177,6 +181,7 @@ export function ConversionDashboard({
             }
             services={services}
             isTimeBasedNiche={isTimeBasedNiche}
+            isDark={Boolean(currentTheme.isDark)}
             isDemoTenant={Boolean(
               (tenant as any)?.is_demo || String(tenant?.slug || "").startsWith("demo-")
             )}
