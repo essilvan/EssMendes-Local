@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { detectProspectingNiche } from "@/utils/prospecting-niche";
+import {
+  hydrateLeadFromRow,
+  mergeLeadMetaIntoChatHistory,
+} from "@/utils/prospecting-website";
 
 interface NormalizedPlaceLead {
   place_id: string;
@@ -200,7 +204,7 @@ async function searchPlacesLegacyApi(
       if (!r?.place_id) return null;
       const detailsUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(
         r.place_id
-      )}&fields=place_id,name,formatted_address,formatted_phone_number,international_phone_number,rating,user_ratings_total,website,address_components,photos,types&language=pt-BR&key=${encodeURIComponent(
+      )}&fields=place_id,name,formatted_address,formatted_phone_number,international_phone_number,rating,user_ratings_total,website,url,address_components,photos,types&language=pt-BR&key=${encodeURIComponent(
         apiKey
       )}`;
       try {
@@ -354,6 +358,18 @@ export async function POST(request: Request) {
 
     for (const lead of foundPlaces) {
       const existing = existingMap.get(lead.place_id);
+      const cleanWebsite = lead.website ? lead.website.trim() : null;
+      const hasWebsite = Boolean(cleanWebsite && cleanWebsite.length > 0);
+      const metaPayload = {
+        website: cleanWebsite,
+        has_website: hasWebsite,
+        region: lead.region,
+        photo_url: lead.photo_url,
+        photo_urls: lead.photo_urls,
+        place_types: lead.place_types,
+        primary_type: lead.primary_type,
+        detected_niche: lead.detected_niche,
+      };
       const baseFields = {
         business_name: lead.business_name,
         phone: lead.phone,
@@ -361,9 +377,13 @@ export async function POST(request: Request) {
         rating: lead.rating,
         total_reviews: lead.total_reviews,
       };
-      const extendedFields = {
+      const websiteFields = {
         ...baseFields,
-        website: lead.website,
+        website: cleanWebsite,
+        has_website: hasWebsite,
+      };
+      const extendedFields = {
+        ...websiteFields,
         region: lead.region,
         photo_url: lead.photo_url,
         photo_urls: lead.photo_urls,
@@ -382,11 +402,28 @@ export async function POST(request: Request) {
           updErr &&
           (updErr.code === "PGRST204" || /column/i.test(updErr.message))
         ) {
-          const retry = await supabase
+          const retryWebsite = await supabase
             .from("prospecting_leads")
-            .update(baseFields)
+            .update(websiteFields)
             .eq("id", existing.id);
-          updErr = retry.error;
+          updErr = retryWebsite.error;
+        }
+
+        if (
+          updErr &&
+          (updErr.code === "PGRST204" || /column/i.test(updErr.message))
+        ) {
+          const retryMeta = await supabase
+            .from("prospecting_leads")
+            .update({
+              ...baseFields,
+              chat_history: mergeLeadMetaIntoChatHistory(
+                existing.chat_history,
+                metaPayload
+              ),
+            })
+            .eq("id", existing.id);
+          updErr = retryMeta.error;
         }
 
         if (updErr) {
@@ -408,13 +445,26 @@ export async function POST(request: Request) {
           insErr &&
           (insErr.code === "PGRST204" || /column/i.test(insErr.message))
         ) {
-          const retry = await supabase.from("prospecting_leads").insert({
+          const retryWebsite = await supabase.from("prospecting_leads").insert({
             place_id: lead.place_id,
-            ...baseFields,
+            ...websiteFields,
             status: "new",
             chat_history: [],
           });
-          insErr = retry.error;
+          insErr = retryWebsite.error;
+        }
+
+        if (
+          insErr &&
+          (insErr.code === "PGRST204" || /column/i.test(insErr.message))
+        ) {
+          const retryMeta = await supabase.from("prospecting_leads").insert({
+            place_id: lead.place_id,
+            ...baseFields,
+            status: "new",
+            chat_history: mergeLeadMetaIntoChatHistory([], metaPayload),
+          });
+          insErr = retryMeta.error;
         }
 
         if (insErr) {
@@ -458,22 +508,17 @@ export async function POST(request: Request) {
 
     const enrichedLeads = (allLeads || []).map((row: any) => {
       const fresh = foundByPlaceId.get(row.place_id);
-      const placeTypes = row.place_types ?? fresh?.place_types ?? [];
-      const primaryType = row.primary_type ?? fresh?.primary_type ?? null;
+      const hydrated = hydrateLeadFromRow(row, fresh || null);
+      const placeTypes = hydrated.place_types || [];
+      const primaryType = hydrated.primary_type || null;
       return {
-        ...row,
-        website: row.website ?? fresh?.website ?? null,
+        ...hydrated,
         region:
-          row.region ??
-          fresh?.region ??
-          extractRegionFromComponentsOrAddress(null, row.address),
-        photo_url: row.photo_url ?? fresh?.photo_url ?? null,
-        place_types: placeTypes,
-        primary_type: primaryType,
+          hydrated.region ??
+          extractRegionFromComponentsOrAddress(null, hydrated.address),
         detected_niche:
-          row.detected_niche ??
-          fresh?.detected_niche ??
-          detectProspectingNiche(row.business_name, placeTypes, primaryType),
+          hydrated.detected_niche ??
+          detectProspectingNiche(hydrated.business_name, placeTypes, primaryType),
       };
     });
 

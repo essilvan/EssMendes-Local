@@ -6,6 +6,7 @@ import {
   type ProspectingNicheKey,
 } from "@/utils/prospecting-niche";
 import { getTenantPublicUrl } from "@/utils/tenant-url";
+import { classifyLeadWebsite } from "@/utils/prospecting-website";
 import {
   Search,
   Star,
@@ -26,6 +27,7 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  RefreshCw,
 } from "lucide-react";
 
 export interface ProspectingLead {
@@ -161,6 +163,7 @@ export function ProspectingManagerClient({
   >("created_at");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [isSearching, setIsSearching] = useState(false);
+  const [isRecheckingWebsites, setIsRecheckingWebsites] = useState(false);
   const [isClearingNew, setIsClearingNew] = useState(false);
   const [busyDemoId, setBusyDemoId] = useState<string | null>(null);
   const [busySendId, setBusySendId] = useState<string | null>(null);
@@ -450,9 +453,10 @@ export function ProspectingManagerClient({
           mult
         );
       case "website": {
-        // asc: agrupa primeiro quem está "Sem Site — Oportunidade" (0) antes de quem tem site (1)
-        const wa = a.website ? 1 : 0;
-        const wb = b.website ? 1 : 0;
+        // asc: agrupa primeiro Sem Site (0), depois Apenas Rede Social (1), depois Possui Site (2)
+        const rankMap = { none: 0, social_only: 1, website: 2 } as const;
+        const wa = rankMap[classifyLeadWebsite(a.website).kind];
+        const wb = rankMap[classifyLeadWebsite(b.website).kind];
         if (wa !== wb) return (wa - wb) * mult;
         return (
           String(a.website || "").localeCompare(
@@ -482,6 +486,41 @@ export function ProspectingManagerClient({
         );
     }
   });
+
+  const handleRecheckWebsites = async () => {
+    if (isRecheckingWebsites || leads.length === 0) return;
+    setIsRecheckingWebsites(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/prospecting/recheck-websites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Falha ao reverificar sites dos leads.");
+      }
+      if (Array.isArray(json.leads)) {
+        setLeads(json.leads);
+      }
+      setFeedback({
+        type: "success",
+        text: `Sites reverificados (${json.checkedCount || 0} leads): ${
+          json.withWebsiteCount || 0
+        } com site, ${json.socialOnlyCount || 0} apenas rede social, ${
+          json.withoutWebsiteCount || 0
+        } sem site.`,
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        text: err?.message || "Erro ao reverificar sites no Google Places.",
+      });
+    } finally {
+      setIsRecheckingWebsites(false);
+    }
+  };
 
   const handleClearNewLeads = async () => {
     if (newLeadsCount === 0) return;
@@ -708,6 +747,25 @@ export function ProspectingManagerClient({
             </button>
           )
         )}
+
+        {leads.length > 0 && (
+          <button
+            type="button"
+            onClick={handleRecheckWebsites}
+            disabled={isRecheckingWebsites || isSearching}
+            title="Reconsulta a Google Places API para atualizar o site oficial dos leads salvos"
+            className="sm:ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 px-3.5 py-2 text-xs font-bold text-slate-700 transition cursor-pointer"
+          >
+            {isRecheckingWebsites ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-600" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5 text-teal-600" />
+            )}
+            <span>
+              {isRecheckingWebsites ? "Reverificando Sites..." : "Reverificar Sites"}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Tabela Completa de Prospecção */}
@@ -890,30 +948,60 @@ export function ProspectingManagerClient({
                       </td>
 
                       {/* 3. Site / Instagram */}
-                      <td className="py-4 px-4 max-w-[190px]">
-                        {lead.website ? (
-                          <a
-                            href={
-                              lead.website.startsWith("http")
-                                ? lead.website
-                                : `https://${lead.website}`
-                            }
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-xs font-semibold text-teal-700 max-w-full"
-                            title={lead.website}
-                          >
-                            <Globe className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">
-                              {formatSiteLabel(lead.website)}
+                      <td className="py-4 px-4 max-w-[220px]">
+                        {(() => {
+                          const siteInfo = classifyLeadWebsite(lead.website);
+                          if (siteInfo.kind === "website" && siteInfo.url) {
+                            return (
+                              <div className="space-y-1">
+                                <a
+                                  href={siteInfo.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 transition max-w-full"
+                                  title={siteInfo.url}
+                                >
+                                  <Globe className="h-3 w-3 shrink-0 text-emerald-600" />
+                                  <span>Possui Site</span>
+                                  <ExternalLink className="h-3 w-3 shrink-0 text-emerald-600" />
+                                </a>
+                                {siteInfo.hostname && (
+                                  <p className="text-[11px] text-slate-500 truncate pl-1" title={siteInfo.url}>
+                                    {siteInfo.hostname}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          }
+                          if (siteInfo.kind === "social_only" && siteInfo.url) {
+                            return (
+                              <div className="space-y-1">
+                                <a
+                                  href={siteInfo.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 text-[11px] font-bold text-purple-800 transition max-w-full"
+                                  title={siteInfo.url}
+                                >
+                                  <span className="truncate">
+                                    Apenas Rede Social — Oportunidade
+                                  </span>
+                                  <ExternalLink className="h-3 w-3 shrink-0 text-purple-600" />
+                                </a>
+                                {siteInfo.hostname && (
+                                  <p className="text-[11px] text-slate-500 truncate pl-1" title={siteInfo.url}>
+                                    {formatSiteLabel(siteInfo.url)}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          }
+                          return (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                              Sem Site — Oportunidade
                             </span>
-                            <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
-                          </a>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-800">
-                            Sem Site — Oportunidade
-                          </span>
-                        )}
+                          );
+                        })()}
                       </td>
 
                       {/* 4. Endereço & Região */}

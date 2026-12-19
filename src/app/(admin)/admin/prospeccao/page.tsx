@@ -5,6 +5,7 @@ import {
   ProspectingManagerClient,
   type ProspectingLead,
 } from "@/components/admin/ProspectingManagerClient";
+import { hydrateLeadFromRow } from "@/utils/prospecting-website";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +33,11 @@ export default async function AdminProspeccaoPage() {
       process.env.EVOLUTION_INSTANCE_NAME?.trim()
   );
 
+  const hydratedRows = (rows || []).map((row: any) => hydrateLeadFromRow(row));
+
   return (
     <ProspectingManagerClient
-      initialLeads={(rows || []) as ProspectingLead[]}
+      initialLeads={hydratedRows as ProspectingLead[]}
       evolutionEnabled={evolutionEnabled}
     />
   );
