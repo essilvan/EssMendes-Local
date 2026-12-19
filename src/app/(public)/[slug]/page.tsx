@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { PublicTenantHub } from "@/components/public/PublicTenantHub";
@@ -7,6 +7,11 @@ import { getPublicRestaurantMenuAction } from "@/services/restaurant.actions";
 import { sanitizePhoneNumber } from "@/utils/phone";
 import { getBusinessStatus } from "@/utils/opening-hours";
 import { extractNeighborhoodAndCity, sanitizeDescription } from "@/utils/address";
+import {
+  extractTenantNiche,
+  getTenantBaseDomain,
+  getTenantPublicUrl,
+} from "@/utils/tenant-url";
 import { buildTenantIconsMetadata } from "@/lib/favicon";
 import type { Service, TenantProfile, PortfolioItem, TenantReview, TenantPost, TenantProduct, TenantProfessional } from "@/types";
 
@@ -111,7 +116,8 @@ export async function generateMetadata({
       : `Agende seu horário com ${displayName}`);
 
   const postTags: string[] = rawPosts.flatMap((p) => p.tags || []);
-  const canonicalUrl = `https://${tenant.slug}.oficinatec.com.br`;
+  const resolvedMetadataNiche = extractTenantNiche(tenant, profile);
+  const canonicalUrl = getTenantPublicUrl(tenant.slug, resolvedMetadataNiche);
 
   // Trata fotos do local para Open Graph
   let ogImage = tenant.cover_image_url || profile?.cover_image_url || profile?.logo_url || null;
@@ -531,7 +537,43 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
       }
     : null;
 
-  const canonicalUrl = `https://${tenant.slug}.oficinatec.com.br`;
+  const resolvedPageNiche = extractTenantNiche(tenant, profile);
+  const canonicalUrl = getTenantPublicUrl(tenant.slug, resolvedPageNiche);
+
+  // Redirecionamento permanente (308) se o subdomínio não corresponder ao domínio oficial do nicho
+  try {
+    const headerList = await headers();
+    const rawHost =
+      headerList.get("x-forwarded-host") || headerList.get("host") || "";
+    const host = rawHost.toLowerCase().split(":")[0];
+    const isLocalOrPreview =
+      !host ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".vercel.app");
+
+    if (!isLocalOrPreview) {
+      const expectedDomain = getTenantBaseDomain(resolvedPageNiche);
+      if (
+        (host.endsWith(".oficinatec.com.br") &&
+          expectedDomain === "essmendes.com.br") ||
+        (host.endsWith(".essmendes.com.br") &&
+          expectedDomain === "oficinatec.com.br")
+      ) {
+        permanentRedirect(canonicalUrl);
+      }
+    }
+  } catch (redirectErr: any) {
+    // Re-lança o erro interno do Next.js permanentRedirect (NEXT_REDIRECT)
+    if (
+      redirectErr?.digest &&
+      String(redirectErr.digest).startsWith("NEXT_REDIRECT")
+    ) {
+      throw redirectErr;
+    }
+  }
+
   const cleanPhone = profile?.phone_whatsapp || profile?.phone ? sanitizePhoneNumber(profile.phone_whatsapp || profile.phone) : null;
 /**
  * Detecta dinamicamente a subclasse mais precisa de LocalBusiness do Schema.org

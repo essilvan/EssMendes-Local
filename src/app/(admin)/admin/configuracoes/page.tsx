@@ -308,11 +308,12 @@ export default async function ConfiguracoesPage() {
         />
       )}
 
-      {/* Editor Rápido do Endereço da Vitrine (Slug em oficinatec.com.br) */}
+      {/* Editor Rápido do Endereço da Vitrine (Slug dinâmico por nicho) */}
       {safeTenant.id && (
         <TenantSlugEditor
           tenantId={safeTenant.id}
           initialSlug={initialData.slug}
+          niche={initialData.themeNiche}
         />
       )}
 

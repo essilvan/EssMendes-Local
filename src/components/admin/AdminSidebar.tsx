@@ -59,7 +59,7 @@ export function AdminSidebar({
   const pathname = usePathname();
   const [copied, setCopied] = React.useState(false);
 
-  const tenantSiteUrl = getTenantPublicUrl(companySlug);
+  const tenantSiteUrl = getTenantPublicUrl(companySlug, tenantNiche);
   const effectiveSuperAdmin = isSuperAdmin || userRole === "super_admin";
   const isAutomotive = isAutomotiveTenantNiche(tenantNiche);
   const isRestaurant = tenantNiche === "restaurant" || isRestaurantTenantNiche(tenantNiche);

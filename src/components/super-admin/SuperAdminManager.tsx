@@ -40,7 +40,11 @@ import {
   Trash2,
   Shield,
 } from "lucide-react";
-import { getTenantPublicUrl, getTenantDisplayDomain } from "@/utils/tenant-url";
+import {
+  extractTenantNiche,
+  getTenantPublicUrl,
+  getTenantDisplayDomain,
+} from "@/utils/tenant-url";
 
 interface SuperAdminManagerProps {
   initialTenants: SuperAdminTenantItem[];
@@ -183,10 +187,15 @@ export function SuperAdminManager({
     }
   };
 
-  const handleCopyLink = async (slug: string, id: string, e: React.MouseEvent) => {
+  const handleCopyLink = async (
+    slug: string,
+    id: string,
+    niche: string | null | undefined,
+    e: React.MouseEvent
+  ) => {
     e.preventDefault();
     e.stopPropagation();
-    const url = getTenantPublicUrl(slug);
+    const url = getTenantPublicUrl(slug, niche);
     try {
       if (navigator?.clipboard) {
         await navigator.clipboard.writeText(url);
@@ -454,20 +463,20 @@ export function SuperAdminManager({
                             </div>
                             <div className="flex items-center gap-2 mt-1">
                               <a
-                                href={getTenantPublicUrl(t.slug)}
+                                href={getTenantPublicUrl(t.slug, extractTenantNiche(t))}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-[11px] font-mono text-teal-700 hover:text-teal-900 transition hover:underline"
-                                title={`Abrir https://${t.slug}.essmendes.com.br`}
+                                title={`Abrir ${getTenantPublicUrl(t.slug, extractTenantNiche(t))}`}
                               >
                                 <Globe className="h-3 w-3 text-teal-600" />
-                                <span>{getTenantDisplayDomain(t.slug)}</span>
+                                <span>{getTenantDisplayDomain(t.slug, extractTenantNiche(t))}</span>
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </a>
 
                               <button
                                 type="button"
-                                onClick={(e) => handleCopyLink(t.slug, t.id, e)}
+                                onClick={(e) => handleCopyLink(t.slug, t.id, extractTenantNiche(t), e)}
                                 className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition cursor-pointer"
                                 title={copiedSlugId === t.id ? "Link copiado!" : "Copiar link do subdomínio"}
                               >

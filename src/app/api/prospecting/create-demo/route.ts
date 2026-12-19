@@ -6,6 +6,7 @@ import {
   getNicheDemoConfig,
 } from "@/utils/prospecting-niche";
 import { getNicheFallbackGallery } from "@/utils/establishment-photos";
+import { getTenantPublicUrl } from "@/utils/tenant-url";
 
 function slugifyName(name: string): string {
   return name
@@ -430,7 +431,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       demoSlug: finalSlug,
-      demoUrl: `https://${finalSlug}.oficinatec.com.br`,
+      demoUrl: getTenantPublicUrl(finalSlug, nicheConfig.key),
       niche: nicheConfig.key,
       nicheLabel: nicheConfig.label,
       coverImageUrl,

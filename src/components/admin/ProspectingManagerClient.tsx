@@ -5,6 +5,7 @@ import {
   detectProspectingNiche,
   type ProspectingNicheKey,
 } from "@/utils/prospecting-niche";
+import { getTenantPublicUrl } from "@/utils/tenant-url";
 import {
   Search,
   Star,
@@ -358,9 +359,6 @@ export function ProspectingManagerClient({
   };
 
   const handleCopyQuickReply = async (lead: ProspectingLead) => {
-    const demoUrl = lead.demo_slug
-      ? `https://${lead.demo_slug}.oficinatec.com.br`
-      : "https://app.essmendes.com.br";
     const nicheKey: ProspectingNicheKey =
       (lead.detected_niche as ProspectingNicheKey) ||
       detectProspectingNiche(
@@ -368,6 +366,9 @@ export function ProspectingManagerClient({
         lead.place_types,
         lead.primary_type
       );
+    const demoUrl = lead.demo_slug
+      ? getTenantPublicUrl(lead.demo_slug, nicheKey)
+      : "https://app.essmendes.com.br";
 
     const quickReply =
       nicheKey === "restaurant"
@@ -538,8 +539,15 @@ export function ProspectingManagerClient({
     const rows = filteredLeads.map((lead) => {
       const stKey = lead.status || "new";
       const region = lead.region || inferRegionFromAddress(lead.address);
+      const nicheKey: ProspectingNicheKey =
+        (lead.detected_niche as ProspectingNicheKey) ||
+        detectProspectingNiche(
+          lead.business_name,
+          lead.place_types,
+          lead.primary_type
+        );
       const demoUrl = lead.demo_slug
-        ? `https://${lead.demo_slug}.oficinatec.com.br`
+        ? getTenantPublicUrl(lead.demo_slug, nicheKey)
         : "";
       return [
         escapeCsv(lead.business_name),
@@ -784,9 +792,6 @@ export function ProspectingManagerClient({
                 {sortedLeads.map((lead) => {
                   const stKey = lead.status || "new";
                   const stMeta = STATUS_META[stKey] || STATUS_META.new;
-                  const demoUrl = lead.demo_slug
-                    ? `https://${lead.demo_slug}.oficinatec.com.br`
-                    : null;
                   const nicheKey: ProspectingNicheKey =
                     (lead.detected_niche as ProspectingNicheKey) ||
                     detectProspectingNiche(
@@ -794,6 +799,9 @@ export function ProspectingManagerClient({
                       lead.place_types,
                       lead.primary_type
                     );
+                  const demoUrl = lead.demo_slug
+                    ? getTenantPublicUrl(lead.demo_slug, nicheKey)
+                    : null;
                   const nicheMeta = NICHE_LABELS[nicheKey] || NICHE_LABELS.services;
                   const regionLabel =
                     lead.region || inferRegionFromAddress(lead.address);

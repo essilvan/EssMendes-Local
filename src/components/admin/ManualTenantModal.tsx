@@ -4,6 +4,7 @@ import React, { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createTenantAction } from "@/services/super-admin.actions";
 import { slugify } from "@/utils/slugify";
+import { getTenantBaseDomain } from "@/utils/tenant-url";
 import {
   Plus,
   Loader2,
@@ -241,7 +242,7 @@ export function ManualTenantModal({
                 className="flex-1 bg-white px-3 py-2.5 text-xs font-mono font-semibold text-slate-900 placeholder-slate-400 focus:outline-none"
               />
               <span className="px-3 py-2.5 text-[11px] font-semibold text-slate-500 border-l border-slate-200 select-none">
-                .oficinatec.com.br
+                .{getTenantBaseDomain(niche)}
               </span>
             </div>
           </div>

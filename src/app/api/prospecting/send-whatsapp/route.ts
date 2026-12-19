@@ -6,6 +6,7 @@ import {
   buildProspectingWhatsAppMessage,
   type ProspectingNicheKey,
 } from "@/utils/prospecting-niche";
+import { getTenantPublicUrl } from "@/utils/tenant-url";
 
 function formatBrazilianWhatsAppPhone(rawPhone?: string | null): string {
   const digits = String(rawPhone || "").replace(/\D/g, "");
@@ -62,10 +63,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const demoUrl = lead.demo_slug
-      ? `https://${lead.demo_slug}.oficinatec.com.br`
-      : `https://app.essmendes.com.br`;
-
     const niche: ProspectingNicheKey =
       (lead.detected_niche as ProspectingNicheKey) ||
       detectProspectingNiche(
@@ -73,6 +70,10 @@ export async function POST(request: Request) {
         Array.isArray(lead.place_types) ? lead.place_types : [],
         lead.primary_type || null
       );
+
+    const demoUrl = lead.demo_slug
+      ? getTenantPublicUrl(lead.demo_slug, niche)
+      : `https://app.essmendes.com.br`;
 
     const message = buildProspectingWhatsAppMessage({
       niche,

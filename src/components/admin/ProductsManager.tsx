@@ -33,12 +33,14 @@ import { getTenantPublicUrl } from "@/utils/tenant-url";
 interface ProductsManagerProps {
   initialProducts: TenantProduct[];
   slug: string;
+  tenantNiche?: string | null;
   phoneWhatsapp?: string | null;
 }
 
 export function ProductsManager({
   initialProducts,
   slug,
+  tenantNiche,
   phoneWhatsapp,
 }: ProductsManagerProps) {
   const [products, setProducts] = useState<TenantProduct[]>(initialProducts);
@@ -269,7 +271,7 @@ export function ProductsManager({
 
         <div className="flex items-center gap-2">
           <a
-            href={getTenantPublicUrl(slug, "#produtos")}
+            href={getTenantPublicUrl(slug, tenantNiche, "#produtos")}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs transition"

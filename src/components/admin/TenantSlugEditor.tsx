@@ -16,11 +16,12 @@ import {
   checkSlugAvailabilityAction,
   updateTenantSlugAction,
 } from "@/services/super-admin.actions";
-import { getTenantPublicUrl } from "@/utils/tenant-url";
+import { getTenantBaseDomain, getTenantPublicUrl } from "@/utils/tenant-url";
 
 interface TenantSlugEditorProps {
   tenantId: string;
   initialSlug: string;
+  niche?: string | null;
   compact?: boolean;
   onSaved?: (newSlug: string) => void;
 }
@@ -37,6 +38,7 @@ function sanitizeSlugTyping(raw: string): string {
 export function TenantSlugEditor({
   tenantId,
   initialSlug,
+  niche,
   compact = false,
   onSaved,
 }: TenantSlugEditorProps) {
@@ -64,10 +66,11 @@ export function TenantSlugEditor({
     setSaveFeedback(null);
   }, [initialSlug, tenantId]);
 
+  const baseDomain = getTenantBaseDomain(niche);
   const cleanPreviewSlug = slugInput.replace(/^-+|-+$/g, "");
   const previewUrl = cleanPreviewSlug
-    ? getTenantPublicUrl(cleanPreviewSlug)
-    : "https://seu-negocio.oficinatec.com.br";
+    ? getTenantPublicUrl(cleanPreviewSlug, niche)
+    : `https://seu-negocio.${baseDomain}`;
   const isDirty = cleanPreviewSlug !== savedSlug;
 
   const handleSlugChange = (value: string) => {
@@ -131,7 +134,7 @@ export function TenantSlugEditor({
       setAvailability({ status: "idle" });
       setSaveFeedback({
         type: "success",
-        text: `Endereço atualizado para ${getTenantPublicUrl(res.slug)}`,
+        text: `Endereço atualizado para ${getTenantPublicUrl(res.slug, niche)}`,
       });
       onSaved?.(res.slug);
       router.refresh();
@@ -167,14 +170,14 @@ export function TenantSlugEditor({
               </h2>
               <p className="text-xs text-slate-500">
                 Personalize o subdomínio oficial da loja em{" "}
-                <strong className="text-slate-700">oficinatec.com.br</strong> com verificação instantânea.
+                <strong className="text-slate-700">{baseDomain}</strong> com verificação instantânea.
               </p>
             </div>
           </div>
 
           {savedSlug && (
             <a
-              href={getTenantPublicUrl(savedSlug)}
+              href={getTenantPublicUrl(savedSlug, niche)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 transition self-start sm:self-auto"
@@ -200,7 +203,7 @@ export function TenantSlugEditor({
             className="flex-1 min-w-0 bg-white px-3 py-2.5 text-xs sm:text-sm font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none"
           />
           <span className="px-3 py-2.5 text-xs font-semibold text-slate-500 border-l border-slate-200 select-none">
-            .oficinatec.com.br
+            .{baseDomain}
           </span>
         </div>
 

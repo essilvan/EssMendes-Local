@@ -225,7 +225,15 @@ export default async function AdminDashboardPage({
                 <span>Super Admin</span>
               </Link>
             )}
-            <DashboardShowcaseButton slug={companySlug} />
+            <DashboardShowcaseButton
+              slug={companySlug}
+              niche={
+                (tenantContext.tenant as any)?.niche ||
+                (tenantContext.tenant as any)?.theme_niche ||
+                (tenantContext.tenant as any)?.theme_settings?.niche ||
+                null
+              }
+            />
           </div>
         </div>
       </div>

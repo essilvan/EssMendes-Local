@@ -61,10 +61,11 @@ function formatPostForGmb(params: {
   slug: string;
   tenantName?: string;
   tenantRegion?: string;
+  tenantNiche?: string;
 }): string {
   const cleanTitle = (params.title || "").trim();
   const cleanContent = (params.content || "").trim();
-  const publicUrl = getTenantPublicUrl(params.slug);
+  const publicUrl = getTenantPublicUrl(params.slug, params.tenantNiche);
   const businessName = (params.tenantName || "").trim();
   const region = (params.tenantRegion || "").trim();
   const ctaText = (params.ctaLabel || "Saiba mais e fale conosco").trim();
@@ -721,6 +722,7 @@ export function PostsManager({
       slug,
       tenantName,
       tenantRegion,
+      tenantNiche,
     });
 
     try {
@@ -892,6 +894,7 @@ export function PostsManager({
           slug,
           tenantName,
           tenantRegion,
+          tenantNiche,
         })
       : "";
 

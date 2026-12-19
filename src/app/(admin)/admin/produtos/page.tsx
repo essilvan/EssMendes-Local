@@ -105,6 +105,12 @@ export default async function AdminProdutosPage() {
       <ProductsManager
         initialProducts={products}
         slug={slug}
+        tenantNiche={
+          (tenantContext.tenant as any)?.niche ||
+          (tenantContext.tenant as any)?.theme_niche ||
+          (tenantContext.tenant as any)?.theme_settings?.niche ||
+          null
+        }
         phoneWhatsapp={phoneWhatsapp}
       />
     </div>

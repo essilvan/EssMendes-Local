@@ -6,15 +6,18 @@ import { getTenantPublicUrl, getTenantDisplayDomain } from "@/utils/tenant-url";
 
 interface DashboardShowcaseButtonProps {
   slug: string;
+  niche?: string | null;
 }
 
-export function DashboardShowcaseButton({ slug }: DashboardShowcaseButtonProps) {
+export function DashboardShowcaseButton({ slug, niche }: DashboardShowcaseButtonProps) {
   const [copied, setCopied] = useState(false);
+  const publicUrl = getTenantPublicUrl(slug, niche);
+  const displayDomain = getTenantDisplayDomain(slug, niche);
 
   const handleCopy = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const url = getTenantPublicUrl(slug);
+    const url = publicUrl;
     try {
       if (navigator?.clipboard) {
         await navigator.clipboard.writeText(url);
@@ -36,14 +39,14 @@ export function DashboardShowcaseButton({ slug }: DashboardShowcaseButtonProps) 
   return (
     <div className="inline-flex items-center gap-1.5 rounded-xl bg-white p-1 text-xs font-bold text-teal-900 shadow-sm border border-teal-100">
       <a
-        href={getTenantPublicUrl(slug)}
+        href={publicUrl}
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-teal-50 transition"
-        title={`Abrir vitrine: https://${slug}.oficinatec.com.br`}
+        title={`Abrir vitrine: ${publicUrl}`}
       >
         <Globe className="h-4 w-4 text-teal-700 shrink-0" />
-        <span className="font-mono text-xs">{getTenantDisplayDomain(slug)}</span>
+        <span className="font-mono text-xs">{displayDomain}</span>
         <ExternalLink className="h-3.5 w-3.5 text-slate-400 shrink-0" />
       </a>
 
