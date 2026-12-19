@@ -157,6 +157,16 @@ export async function getAllTenantsForSuperAdminAction(): Promise<{
         id: t.id,
         name: t.name,
         slug: t.slug,
+        niche:
+          (t as any).niche ||
+          (t as any).theme_niche ||
+          (t as any).theme_settings?.niche ||
+          p?.business_category ||
+          null,
+        theme_niche: (t as any).theme_niche || null,
+        category: (t as any).category || null,
+        business_category: p?.business_category || null,
+        theme_settings: (t as any).theme_settings || null,
         city,
         phone,
         contact_email: (t as any).contact_email || null,

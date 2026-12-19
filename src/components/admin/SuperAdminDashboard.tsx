@@ -261,11 +261,12 @@ export function SuperAdminDashboard({
     slug: string,
     id: string,
     niche: string | null | undefined,
+    name: string | null | undefined,
     e: React.MouseEvent
   ) => {
     e.preventDefault();
     e.stopPropagation();
-    const url = getTenantPublicUrl(slug, niche);
+    const url = getTenantPublicUrl(slug, niche, "", name);
     try {
       if (navigator?.clipboard) {
         await navigator.clipboard.writeText(url);
@@ -608,22 +609,22 @@ export function SuperAdminDashboard({
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-1.5">
                           <a
-                            href={getTenantPublicUrl(t.slug, extractTenantNiche(t))}
+                            href={getTenantPublicUrl(t.slug, extractTenantNiche(t), "", t.name)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/60 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100 hover:border-teal-300 transition shadow-2xs max-w-[210px]"
-                            title={`Abrir ${getTenantPublicUrl(t.slug, extractTenantNiche(t))}`}
+                            title={`Abrir ${getTenantPublicUrl(t.slug, extractTenantNiche(t), "", t.name)}`}
                           >
                             <Globe className="h-3.5 w-3.5 text-teal-600 shrink-0" />
                             <span className="font-mono text-[11px] truncate">
-                              {getTenantDisplayDomain(t.slug, extractTenantNiche(t))}
+                              {getTenantDisplayDomain(t.slug, extractTenantNiche(t), t.name)}
                             </span>
                             <ExternalLink className="h-3 w-3 text-teal-600 shrink-0" />
                           </a>
 
                           <button
                             type="button"
-                            onClick={(e) => handleCopyLink(t.slug, t.id, extractTenantNiche(t), e)}
+                            onClick={(e) => handleCopyLink(t.slug, t.id, extractTenantNiche(t), t.name, e)}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition shadow-2xs cursor-pointer"
                             title={copiedSlugId === t.id ? "Link copiado!" : "Copiar link do subdomínio"}
                           >

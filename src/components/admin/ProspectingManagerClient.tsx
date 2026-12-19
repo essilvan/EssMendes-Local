@@ -244,7 +244,10 @@ export function ProspectingManagerClient({
       );
       setFeedback({
         type: "success",
-        text: `Prévia (${json.nicheLabel || "Personalizada"}) criada para "${lead.business_name}": https://${json.demoSlug}.essmendes.com.br`,
+        text: `Prévia (${json.nicheLabel || "Personalizada"}) criada para "${lead.business_name}": ${
+          json.demoUrl ||
+          getTenantPublicUrl(json.demoSlug, json.niche || lead.detected_niche)
+        }`,
       });
     } catch (err: any) {
       setFeedback({

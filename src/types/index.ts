@@ -12,6 +12,11 @@ export interface SuperAdminTenantItem {
   id: string;
   name: string;
   slug: string;
+  niche?: string | null;
+  theme_niche?: string | null;
+  category?: string | null;
+  business_category?: string | null;
+  theme_settings?: Record<string, any> | null;
   city: string;
   phone?: string | null;
   contact_email?: string | null;

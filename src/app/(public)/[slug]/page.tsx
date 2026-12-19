@@ -117,7 +117,7 @@ export async function generateMetadata({
 
   const postTags: string[] = rawPosts.flatMap((p) => p.tags || []);
   const resolvedMetadataNiche = extractTenantNiche(tenant, profile);
-  const canonicalUrl = getTenantPublicUrl(tenant.slug, resolvedMetadataNiche);
+  const canonicalUrl = getTenantPublicUrl(tenant.slug, resolvedMetadataNiche, "", displayName);
 
   // Trata fotos do local para Open Graph
   let ogImage = tenant.cover_image_url || profile?.cover_image_url || profile?.logo_url || null;
@@ -538,7 +538,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
     : null;
 
   const resolvedPageNiche = extractTenantNiche(tenant, profile);
-  const canonicalUrl = getTenantPublicUrl(tenant.slug, resolvedPageNiche);
+  const canonicalUrl = getTenantPublicUrl(tenant.slug, resolvedPageNiche, "", tenant.name);
 
   // Redirecionamento permanente (308) se o subdomínio não corresponder ao domínio oficial do nicho
   try {
@@ -554,7 +554,7 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
       host.endsWith(".vercel.app");
 
     if (!isLocalOrPreview) {
-      const expectedDomain = getTenantBaseDomain(resolvedPageNiche);
+      const expectedDomain = getTenantBaseDomain(resolvedPageNiche, tenant.name);
       if (
         (host.endsWith(".oficinatec.com.br") &&
           expectedDomain === "essmendes.com.br") ||

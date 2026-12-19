@@ -191,11 +191,12 @@ export function SuperAdminManager({
     slug: string,
     id: string,
     niche: string | null | undefined,
+    name: string | null | undefined,
     e: React.MouseEvent
   ) => {
     e.preventDefault();
     e.stopPropagation();
-    const url = getTenantPublicUrl(slug, niche);
+    const url = getTenantPublicUrl(slug, niche, "", name);
     try {
       if (navigator?.clipboard) {
         await navigator.clipboard.writeText(url);
@@ -463,20 +464,20 @@ export function SuperAdminManager({
                             </div>
                             <div className="flex items-center gap-2 mt-1">
                               <a
-                                href={getTenantPublicUrl(t.slug, extractTenantNiche(t))}
+                                href={getTenantPublicUrl(t.slug, extractTenantNiche(t), "", t.name)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-[11px] font-mono text-teal-700 hover:text-teal-900 transition hover:underline"
-                                title={`Abrir ${getTenantPublicUrl(t.slug, extractTenantNiche(t))}`}
+                                title={`Abrir ${getTenantPublicUrl(t.slug, extractTenantNiche(t), "", t.name)}`}
                               >
                                 <Globe className="h-3 w-3 text-teal-600" />
-                                <span>{getTenantDisplayDomain(t.slug, extractTenantNiche(t))}</span>
+                                <span>{getTenantDisplayDomain(t.slug, extractTenantNiche(t), t.name)}</span>
                                 <ExternalLink className="h-2.5 w-2.5" />
                               </a>
 
                               <button
                                 type="button"
-                                onClick={(e) => handleCopyLink(t.slug, t.id, extractTenantNiche(t), e)}
+                                onClick={(e) => handleCopyLink(t.slug, t.id, extractTenantNiche(t), t.name, e)}
                                 className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition cursor-pointer"
                                 title={copiedSlugId === t.id ? "Link copiado!" : "Copiar link do subdomínio"}
                               >

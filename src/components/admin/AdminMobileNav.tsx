@@ -88,7 +88,7 @@ export function AdminMobileNav({
     }
   }, [isOpen]);
 
-  const tenantSiteUrl = getTenantPublicUrl(companySlug, tenantNiche);
+  const tenantSiteUrl = getTenantPublicUrl(companySlug, tenantNiche, "", companyName);
   const effectiveSuperAdmin = isSuperAdmin || userRole === "super_admin";
 
   const copyToClipboard = async (url: string) => {

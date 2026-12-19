@@ -151,7 +151,7 @@ ON CONFLICT (id) DO UPDATE SET role = 'super_admin';`}
     const [profRes, prodRes] = await Promise.all([
       supabase
         .from("tenant_profiles")
-        .select("tenant_id, address, phone_whatsapp, logo_url, google_rating, google_reviews_count")
+        .select("tenant_id, address, phone_whatsapp, logo_url, google_rating, google_reviews_count, business_category, template_id")
         .in("tenant_id", tenantIds),
       supabase
         .from("tenant_products")
@@ -203,6 +203,11 @@ ON CONFLICT (id) DO UPDATE SET role = 'super_admin';`}
       id: t.id,
       name: t.name,
       slug: t.slug,
+      niche: (t as any).niche || (t as any).theme_niche || (t as any).theme_settings?.niche || p?.business_category || null,
+      theme_niche: (t as any).theme_niche || null,
+      category: (t as any).category || null,
+      business_category: p?.business_category || null,
+      theme_settings: (t as any).theme_settings || null,
       city,
       phone,
       contact_email: (t as any).contact_email || null,
