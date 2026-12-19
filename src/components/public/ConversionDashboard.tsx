@@ -91,11 +91,13 @@ export function ConversionDashboard({
   const hasPortfolio = portfolioItems && portfolioItems.length > 0;
   const hasMiddleColumn = hasPortfolio || hasCoupon;
   const showBookingWidget = resolveShowBookingWidget(tenant, profile);
-  const catalogColSpan = !showBookingWidget
-    ? "col-span-full w-full"
-    : hasMiddleColumn
-    ? "lg:col-span-4"
-    : "lg:col-span-7";
+
+  const handleScrollToBooking = () => {
+    const el = document.getElementById("agendamento");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   const handleCopyCoupon = (code: string) => {
     if (!code) return;
@@ -118,21 +120,21 @@ export function ConversionDashboard({
   );
 
   return (
-    <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <div className="w-full max-w-7xl mx-auto space-y-10">
       
       {/* =========================================================================
-          COLUNA 1: Nossos Serviços (Layout Editorial Horizontal SEO Local)
+          BLOCO 1: Nossos Serviços (Largura Total — Layout Editorial Horizontal)
          ========================================================================= */}
       <section
         id="servicos"
         aria-labelledby="servicos-heading"
-        className={`${catalogColSpan} font-sans not-italic rounded-3xl ${currentTheme.bgCard} ${
+        className={`w-full font-sans not-italic rounded-3xl ${currentTheme.bgCard} ${
           currentTheme.isDark
             ? "border border-slate-700/70"
             : "border border-neutral-200/80"
         } p-6 sm:p-8 space-y-6 shadow-xl shadow-black/5`}
       >
-        <div className="flex items-center justify-between pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
           <div>
             <div
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${currentTheme.badgeBg} ${currentTheme.badgeText}`}
@@ -142,15 +144,30 @@ export function ConversionDashboard({
             </div>
             <h2
               id="servicos-heading"
-              className={`mt-1.5 text-xl sm:text-2xl font-extrabold ${currentTheme.textPrimary} tracking-tight`}
+              className={`mt-1.5 font-sans not-italic text-xl sm:text-2xl font-extrabold ${currentTheme.textPrimary} tracking-tight`}
             >
               Catálogo &amp; Preços
             </h2>
           </div>
 
-          <span className={`text-xs font-semibold ${currentTheme.badgeText} ${currentTheme.badgeBg} px-3 py-1 rounded-full`}>
-            {services.length} {services.length === 1 ? "opção" : "opções"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`font-sans not-italic text-xs font-semibold ${currentTheme.badgeText} ${currentTheme.badgeBg} px-3 py-1.5 rounded-full`}>
+              {services.length} {services.length === 1 ? "opção" : "opções"}
+            </span>
+            {showBookingWidget && (
+              <button
+                type="button"
+                onClick={handleScrollToBooking}
+                className={`inline-flex items-center gap-1 font-sans not-italic text-xs font-semibold px-3.5 py-1.5 rounded-full border transition cursor-pointer ${
+                  currentTheme.isDark
+                    ? "border-amber-400/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500 hover:text-slate-950"
+                    : "border-slate-300 bg-slate-900 text-white hover:bg-slate-800"
+                }`}
+              >
+                <span>Agendar Agora ↓</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Lista Editorial Horizontal de Serviços Reais */}
@@ -195,10 +212,10 @@ export function ConversionDashboard({
       />
 
       {/* =========================================================================
-          COLUNA 2: Antes & Depois + Banner de Cupom Real (se houver dados reais)
+          BLOCO INTERMEDIÁRIO: Antes & Depois + Banner de Cupom Real (se houver)
          ========================================================================= */}
       {hasMiddleColumn && (
-        <div className={showBookingWidget ? "lg:col-span-4 space-y-6" : "col-span-full space-y-6"}>
+        <div className="w-full space-y-6">
           {/* Card Antes & Depois (Apenas itens reais do banco) */}
           {hasPortfolio && <BeforeAfterShowcase items={portfolioItems} theme={currentTheme} />}
 
@@ -260,10 +277,32 @@ export function ConversionDashboard({
       )}
 
       {/* =========================================================================
-          COLUNA 3: Widget de Agendamento em 3 Passos (opcional por configuração/nicho)
+          BLOCO 2: Widget de Agendamento em 3 Passos (Seção Própria Centralizada)
          ========================================================================= */}
       {showBookingWidget && (
-        <div className={hasMiddleColumn ? "lg:col-span-4" : "lg:col-span-5"}>
+        <section
+          id="agendamento"
+          aria-labelledby="agendamento-heading"
+          className="max-w-3xl mx-auto w-full mt-12 md:mt-16 scroll-mt-24 font-sans not-italic space-y-5"
+        >
+          <div className="text-center space-y-2">
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${currentTheme.badgeBg} ${currentTheme.badgeText}`}
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              <span>Agendamento Online</span>
+            </div>
+            <h2
+              id="agendamento-heading"
+              className={`font-sans not-italic text-2xl sm:text-3xl font-extrabold tracking-tight ${currentTheme.textPrimary}`}
+            >
+              Agende Online em 3 Passos
+            </h2>
+            <p className={`font-sans not-italic text-sm ${currentTheme.textMuted}`}>
+              Escolha o serviço, o melhor dia e horário e confirme direto pelo WhatsApp.
+            </p>
+          </div>
+
           <BookingWidgetCard
             tenantId={tenant.id}
             tenantName={tenant.name}
@@ -272,9 +311,9 @@ export function ConversionDashboard({
             theme={currentTheme}
             onSuccessOpenModal={() => {}}
           />
-        </div>
+        </section>
       )}
 
-    </section>
+    </div>
   );
 }
