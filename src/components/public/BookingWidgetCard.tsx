@@ -401,11 +401,19 @@ export function BookingWidgetCard({
                 1. Escolha o Serviço
               </p>
 
-              <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-72 overflow-y-auto p-1">
                 {services.map((service) => {
                   const isSelected = selectedServiceId === service.id;
                   const hasPrice =
                     service.price !== null && Number(service.price) > 0;
+                  const cardStateClasses = isDark
+                    ? isSelected
+                      ? "bg-amber-500/20 border-2 border-amber-400 ring-2 ring-amber-400/50 text-white shadow-lg shadow-amber-500/10"
+                      : "bg-slate-800/80 border border-slate-600/70 hover:bg-slate-700/80 hover:border-amber-400/50 text-white"
+                    : isSelected
+                    ? "bg-amber-50 border-2 border-amber-500 ring-2 ring-amber-400/40 text-slate-900 shadow-sm"
+                    : "bg-white border border-slate-200 hover:bg-slate-50 hover:border-amber-400/60 text-slate-900";
+
                   return (
                     <button
                       key={service.id}
@@ -415,38 +423,41 @@ export function BookingWidgetCard({
                         setSelectedServiceId(service.id);
                         setSubmitError(null);
                       }}
-                      className={`w-full flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition cursor-pointer select-none ${
-                        isDark
-                          ? isSelected
-                            ? "border-amber-400 ring-2 ring-amber-400/40 bg-slate-800 text-white"
-                            : "bg-slate-800/80 hover:bg-slate-700/80 border-slate-600/70 text-white"
-                          : isSelected
-                          ? "border-amber-500 ring-2 ring-amber-400/40 bg-amber-50/50 text-slate-900"
-                          : "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-900"
-                      }`}
+                      className={`w-full flex items-center justify-between gap-3 rounded-xl p-3.5 text-left transition cursor-pointer select-none ${cardStateClasses}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
                           aria-hidden="true"
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition ${
                             isSelected
-                              ? "border-amber-400 bg-amber-500 text-slate-950"
+                              ? "bg-amber-400 text-slate-950 border-2 border-amber-300"
                               : isDark
-                              ? "border-slate-500 bg-slate-900/60 text-transparent"
-                              : "border-slate-300 bg-white text-transparent"
+                              ? "border border-slate-500 bg-slate-900/60 text-transparent"
+                              : "border border-slate-300 bg-white text-transparent"
                           }`}
                         >
                           <Check className="h-3.5 w-3.5 stroke-[3]" />
                         </span>
 
                         <div className="min-w-0 space-y-0.5">
-                          <p
-                            className={`font-sans not-italic text-sm font-semibold leading-snug ${
-                              isDark ? "text-white" : "text-slate-900"
-                            }`}
-                          >
-                            {service?.name ?? ""}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p
+                              className={`font-sans not-italic text-sm font-semibold leading-snug ${
+                                isDark
+                                  ? isSelected
+                                    ? "text-amber-200"
+                                    : "text-white"
+                                  : "text-slate-900"
+                              }`}
+                            >
+                              {service?.name ?? ""}
+                            </p>
+                            {isSelected && (
+                              <span className="inline-flex items-center rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-950">
+                                Selecionado
+                              </span>
+                            )}
+                          </div>
                           {service?.duration_minutes &&
                           Number(service.duration_minutes) > 0 ? (
                             <p
@@ -466,7 +477,7 @@ export function BookingWidgetCard({
                           <span
                             className={`inline-flex items-center font-sans not-italic text-xs font-semibold px-2.5 py-1 rounded-md border ${
                               isDark
-                                ? "bg-amber-500/15 text-amber-300 border-amber-400/30"
+                                ? "bg-amber-500/20 text-amber-300 border-amber-400/40"
                                 : "bg-amber-50 text-amber-800 border-amber-200"
                             }`}
                           >
@@ -476,7 +487,7 @@ export function BookingWidgetCard({
                           <span
                             className={`inline-flex items-center font-sans not-italic text-xs font-semibold px-2.5 py-1 rounded-md border ${
                               isDark
-                                ? "bg-amber-500/15 text-amber-300 border-amber-400/30"
+                                ? "bg-amber-500/20 text-amber-300 border-amber-400/40"
                                 : "bg-amber-50 text-amber-800 border-amber-200"
                             }`}
                           >
