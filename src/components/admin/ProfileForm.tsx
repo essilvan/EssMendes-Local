@@ -1199,6 +1199,8 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
             isOpen={isQrModalOpen}
             onClose={() => setIsQrModalOpen(false)}
             companyName={companyName || initialData.companyName}
+            tenantSlug={initialData.slug}
+            tenantNiche={selectedNiche || initialData.themeNiche}
             logoUrl={logoUrl || initialData.logoUrl}
             googlePlaceId={initialData.googlePlaceId}
             googleReviewUrl={googleReviewUrl}

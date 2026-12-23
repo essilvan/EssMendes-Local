@@ -44,7 +44,7 @@ export default async function AdminAvaliacoesPage() {
       .maybeSingle(),
     supabase
       .from("tenants")
-      .select("name, google_place_id, google_review_url, theme_niche, theme_settings")
+      .select("name, slug, niche, google_place_id, google_review_url, theme_niche, theme_settings")
       .eq("id", tenantContext.tenantId)
       .maybeSingle(),
     supabase
@@ -76,7 +76,10 @@ export default async function AdminAvaliacoesPage() {
         )}`
       : null);
   const resolvedNiche = String(
-    tenantRow?.theme_niche || (tenantRow?.theme_settings as any)?.niche || ""
+    (tenantRow as any)?.niche ||
+      tenantRow?.theme_niche ||
+      (tenantRow?.theme_settings as any)?.niche ||
+      ""
   ).toLowerCase();
   const isAutomotive = /(auto|oficina|mecan|dealership|guincho)/.test(resolvedNiche);
   const resolvedPrimaryColor =
@@ -105,6 +108,8 @@ export default async function AdminAvaliacoesPage() {
 
       <ReviewsManager
         initialReviews={reviews}
+        tenantSlug={tenantRow?.slug || tenantContext.tenant?.slug || ""}
+        tenantNiche={resolvedNiche}
         businessName={profile?.name || tenantRow?.name || tenantContext.tenant?.name || "Meu Estabelecimento"}
         businessCategory={profile?.business_category || "Serviços Locais"}
         logoUrl={profile?.logo_url || null}

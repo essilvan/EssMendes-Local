@@ -35,6 +35,8 @@ import {
 
 interface ReviewsManagerProps {
   initialReviews: TenantReview[];
+  tenantSlug?: string | null;
+  tenantNiche?: string | null;
   businessName?: string;
   businessCategory?: string;
   logoUrl?: string | null;
@@ -49,6 +51,8 @@ interface ReviewsManagerProps {
 
 export function ReviewsManager({
   initialReviews,
+  tenantSlug,
+  tenantNiche,
   businessName,
   businessCategory,
   logoUrl,
@@ -494,6 +498,9 @@ export function ReviewsManager({
         isOpen={isQrDisplayOpen}
         onClose={() => setIsQrDisplayOpen(false)}
         companyName={businessName || "Meu Estabelecimento"}
+        tenantSlug={tenantSlug}
+        tenantNiche={tenantNiche}
+        businessCategory={businessCategory}
         logoUrl={logoUrl}
         googlePlaceId={googlePlaceId}
         googleReviewUrl={waReviewLink || googleReviewUrl}
