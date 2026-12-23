@@ -111,8 +111,8 @@ export default async function AdminAvaliacoesPage() {
         tenantSlug={tenantRow?.slug || tenantContext.tenant?.slug || ""}
         tenantNiche={resolvedNiche}
         businessName={profile?.name || tenantRow?.name || tenantContext.tenant?.name || "Meu Estabelecimento"}
-        businessCategory={profile?.business_category || "Serviços Locais"}
-        logoUrl={profile?.logo_url || null}
+        businessCategory={profile?.business_category || undefined}
+        logoUrl={profile?.logo_url || (tenantRow as any)?.logo_url || null}
         primaryColor={resolvedPrimaryColor}
         googleMapsUrl={profile?.google_maps_url || null}
         googlePlaceId={resolvedPlaceId}

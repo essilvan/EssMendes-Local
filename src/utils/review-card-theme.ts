@@ -66,7 +66,7 @@ export function getReviewCardTheme(
   const cleanCategory =
     businessCategory &&
     businessCategory.trim() &&
-    !/^(servicos locais|servicos|general|default)$/i.test(businessCategory.trim())
+    !/^(servicos locais|servicos|general|default)$/.test(normCat)
       ? businessCategory.trim().toUpperCase()
       : "";
 

@@ -176,6 +176,14 @@ export function GoogleReviewQrDisplayModal({
   const displaySubtitle = subtitleText.trim();
   const isDarkMode = cardMode === "dark";
 
+  const cleanLogoUrl = String(logoUrl || "").trim();
+  const resolvedLogoSrc = cleanLogoUrl
+    ? /^https?:\/\//i.test(cleanLogoUrl)
+      ? `/api/image-proxy?url=${encodeURIComponent(cleanLogoUrl)}`
+      : cleanLogoUrl
+    : "";
+  const shouldShowLogo = Boolean(resolvedLogoSrc && !logoLoadError);
+
   const surfaceBg = isDarkMode ? cardTheme.darkBg : cardTheme.lightBg;
   const primaryTextColor = isDarkMode ? "#FFFFFF" : "#0F172A";
   const secondaryTextColor = isDarkMode ? "#CBD5E1" : "#475569";
@@ -197,10 +205,21 @@ export function GoogleReviewQrDisplayModal({
     if (!hasValidUrl || !cardRef.current || isExportingPng) return;
     setIsExportingPng(true);
     try {
+      const exportWidth = 540;
+      const exportHeight = 720;
       const dataUrl = await toPng(cardRef.current, {
+        width: exportWidth,
+        height: exportHeight,
         pixelRatio: 3,
         cacheBust: true,
+        skipFonts: true,
         backgroundColor: surfaceBg,
+        style: {
+          transform: "none",
+          margin: "0",
+          width: `${exportWidth}px`,
+          height: `${exportHeight}px`,
+        },
       });
       const link = document.createElement("a");
       const safeSlug = slugifyFilePart(tenantSlug || displayCompanyName);
@@ -210,7 +229,7 @@ export function GoogleReviewQrDisplayModal({
     } catch (err) {
       console.error("[GoogleReviewQrDisplayModal] Erro ao exportar PNG:", err);
       alert(
-        "Não foi possível gerar o PNG (possível restrição de CORS na logo). Use 'Imprimir / Salvar PDF' ou tente novamente."
+        "Não foi possível gerar o PNG neste navegador. Use o botão 'Imprimir / Salvar PDF' ou tente novamente."
       );
     } finally {
       setIsExportingPng(false);
@@ -372,11 +391,12 @@ export function GoogleReviewQrDisplayModal({
       </div>
 
       {/* =====================================================================
-          DISPLAY VERTICAL 3:4 (100% HTML/CSS Dinâmico por Nicho)
+          DISPLAY VERTICAL 3:4 (540x720 fixo -> PNG 1620x2160 sem corte)
          ===================================================================== */}
+      <div className="w-full flex justify-center overflow-x-auto py-1 shrink-0">
       <article
         ref={cardRef}
-        className="qr-display-sheet relative font-sans not-italic w-full max-w-[540px] aspect-[3/4] rounded-[28px] shadow-2xl overflow-hidden flex flex-col justify-between px-7 py-7 sm:px-9 sm:py-8"
+        className="qr-display-sheet relative shrink-0 font-sans not-italic w-[540px] h-[720px] min-h-[720px] rounded-[28px] shadow-2xl flex flex-col items-center justify-between p-6 gap-3"
         style={{
           backgroundColor: surfaceBg,
           border: `2px solid ${outerBorderColor}`,
@@ -388,68 +408,58 @@ export function GoogleReviewQrDisplayModal({
         <TopLeftIcon
           aria-hidden="true"
           strokeWidth={1.4}
-          className="pointer-events-none absolute left-4 top-28 h-12 w-12 opacity-20 -rotate-12"
+          className="pointer-events-none absolute left-4 top-28 h-11 w-11 opacity-20 -rotate-12"
           style={{ color: cardTheme.accentColor }}
         />
         <TopRightIcon
           aria-hidden="true"
           strokeWidth={1.4}
-          className="pointer-events-none absolute right-4 top-28 h-12 w-12 opacity-20 rotate-12"
+          className="pointer-events-none absolute right-4 top-28 h-11 w-11 opacity-20 rotate-12"
           style={{ color: cardTheme.accentColor }}
         />
         <BottomLeftIcon
           aria-hidden="true"
           strokeWidth={1.4}
-          className="pointer-events-none absolute left-4 bottom-24 h-12 w-12 opacity-20 rotate-12"
+          className="pointer-events-none absolute left-4 bottom-24 h-11 w-11 opacity-20 rotate-12"
           style={{ color: cardTheme.accentColor }}
         />
         <BottomRightIcon
           aria-hidden="true"
           strokeWidth={1.4}
-          className="pointer-events-none absolute right-4 bottom-24 h-12 w-12 opacity-20 -rotate-12"
+          className="pointer-events-none absolute right-4 bottom-24 h-11 w-11 opacity-20 -rotate-12"
           style={{ color: cardTheme.accentColor }}
         />
 
-        {/* 1. TOPO: Logo centralizada ou Brasão com Nome + Subtítulo */}
-        <header className="relative z-10 flex flex-col items-center text-center space-y-2">
-          {logoUrl && !logoLoadError ? (
-            <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-white p-1.5 shadow-md flex items-center justify-center overflow-hidden border border-slate-200/80">
+        {/* 1. TOPO: Logo real do estabelecimento ou fallback limpo com nome + categoria */}
+        <header className="relative z-10 w-full flex flex-col items-center text-center gap-1.5">
+          {shouldShowLogo ? (
+            <div className="rounded-2xl bg-white/95 px-3 py-1.5 shadow-md border border-slate-200/80 flex items-center justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={logoUrl}
+                src={resolvedLogoSrc}
                 alt={displayCompanyName}
                 crossOrigin="anonymous"
-                referrerPolicy="no-referrer"
                 onError={() => setLogoLoadError(true)}
-                className="h-full w-full object-contain rounded-xl"
+                className="h-20 w-auto max-w-[220px] object-contain rounded-lg"
               />
             </div>
-          ) : (
-            <div
-              className="px-4 py-1.5 rounded-full text-[11px] font-black uppercase tracking-[0.2em]"
-              style={{
-                backgroundColor: `${cardTheme.accentColor}22`,
-                color: cardTheme.accentColor,
-                border: `1px solid ${cardTheme.accentColor}55`,
-              }}
-            >
-              {displaySubtitle || cardTheme.defaultSubtitle}
-            </div>
-          )}
+          ) : null}
 
           <h1
-            className="text-xl sm:text-2xl font-black uppercase tracking-tight leading-tight max-w-[92%]"
+            className={`font-black uppercase tracking-tight leading-tight max-w-[92%] ${
+              shouldShowLogo ? "text-xl" : "text-2xl pt-2"
+            }`}
             style={{ color: primaryTextColor }}
           >
             {displayCompanyName}
           </h1>
 
-          {logoUrl && !logoLoadError && displaySubtitle && (
+          {!shouldShowLogo && (displaySubtitle || cardTheme.defaultSubtitle) && (
             <p
               className="text-[11px] font-bold uppercase tracking-[0.22em]"
               style={{ color: cardTheme.accentColor }}
             >
-              {displaySubtitle}
+              {displaySubtitle || cardTheme.defaultSubtitle}
             </p>
           )}
         </header>
@@ -467,7 +477,7 @@ export function GoogleReviewQrDisplayModal({
             {[1, 2, 3, 4, 5].map((n) => (
               <Star
                 key={n}
-                className="h-4 w-4 sm:h-5 sm:w-5 fill-amber-400 text-amber-400"
+                className="h-5 w-5 fill-amber-400 text-amber-400"
               />
             ))}
           </div>
@@ -479,17 +489,17 @@ export function GoogleReviewQrDisplayModal({
 
         {/* 3. FAIXA DE DESTAQUE na cor do nicho */}
         <div
-          className="relative z-10 w-full rounded-2xl px-5 py-3.5 text-center shadow-md space-y-0.5"
+          className="relative z-10 w-full rounded-2xl px-5 py-3 text-center shadow-md space-y-0.5"
           style={{
             backgroundColor: cardTheme.accentColor,
             color: cardTheme.accentTextColor,
           }}
         >
-          <p className="text-lg sm:text-2xl font-black uppercase tracking-wide leading-tight">
+          <p className="text-2xl font-black uppercase tracking-wide leading-tight">
             AVALIE-NOS NO GOOGLE
           </p>
           <p
-            className="text-xs sm:text-sm font-semibold"
+            className="text-sm font-semibold"
             style={{ color: cardTheme.accentSubTextColor }}
           >
             Sua opinião é muito importante para nós
@@ -497,22 +507,22 @@ export function GoogleReviewQrDisplayModal({
         </div>
 
         {/* 4. CENTRO: QR Code Real (qrcode.react) dentro de moldura branca pura */}
-        <div className="relative z-10 flex items-center justify-center my-1">
+        <div className="relative z-10 flex items-center justify-center">
           <div
-            className="bg-white p-3.5 sm:p-4 rounded-2xl border-4 shadow-xl flex items-center justify-center"
+            className="bg-white p-3 rounded-2xl border-4 shadow-xl flex items-center justify-center"
             style={{ borderColor: cardTheme.accentColor }}
           >
             {hasValidUrl ? (
               <QRCodeSVG
                 value={cleanUrl}
-                size={196}
+                size={220}
                 level="H"
                 bgColor="#FFFFFF"
                 fgColor="#0F172A"
                 includeMargin={false}
               />
             ) : (
-              <div className="h-[196px] w-[196px] flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 p-4 text-center">
+              <div className="h-[220px] w-[220px] flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 p-4 text-center">
                 <QrCode className="h-10 w-10" />
                 <p className="text-[11px] font-semibold text-slate-500">
                   Informe o link do Google acima
@@ -525,7 +535,7 @@ export function GoogleReviewQrDisplayModal({
         {/* 5. INSTRUÇÃO VISUAL: Smartphone + traço vertical na cor de destaque + texto */}
         <div className="relative z-10 flex items-center justify-center gap-3.5 px-3">
           <div
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             style={{
               backgroundColor: `${cardTheme.accentColor}20`,
               color: cardTheme.accentColor,
@@ -534,18 +544,18 @@ export function GoogleReviewQrDisplayModal({
             <Smartphone className="h-6 w-6" strokeWidth={2} />
           </div>
           <span
-            className="h-10 w-1 rounded-full shrink-0"
+            className="h-9 w-1 rounded-full shrink-0"
             style={{ backgroundColor: cardTheme.accentColor }}
           />
           <div className="text-left leading-snug">
             <p
-              className="text-xs sm:text-sm font-extrabold"
+              className="text-sm font-extrabold"
               style={{ color: primaryTextColor }}
             >
               Aponte a câmera do celular para o QR Code
             </p>
             <p
-              className="text-xs sm:text-sm font-medium"
+              className="text-sm font-medium"
               style={{ color: secondaryTextColor }}
             >
               e deixe sua avaliação
@@ -555,7 +565,7 @@ export function GoogleReviewQrDisplayModal({
 
         {/* 6. RODAPÉ: Faixa arredondada na cor de destaque com "Google Avaliações ★★★★★" */}
         <footer
-          className="relative z-10 w-full rounded-2xl px-5 py-3 flex items-center justify-center gap-2.5 shadow-sm"
+          className="relative z-10 w-full rounded-2xl px-5 py-2.5 flex items-center justify-center gap-2.5 shadow-sm"
           style={{
             backgroundColor: cardTheme.accentColor,
             color: cardTheme.accentTextColor,
@@ -581,14 +591,15 @@ export function GoogleReviewQrDisplayModal({
               />
             </svg>
           </span>
-          <span className="text-sm sm:text-base font-black tracking-tight">
+          <span className="text-base font-black tracking-tight">
             Google Avaliações
           </span>
-          <span className="text-sm sm:text-base leading-none tracking-widest">
+          <span className="text-base leading-none tracking-widest">
             ★★★★★
           </span>
         </footer>
       </article>
+      </div>
 
       {/* Botões de Exportação abaixo do Preview (ocultos na impressão) */}
       <div className="qr-display-no-print w-full max-w-[540px] mt-5 flex flex-wrap items-center justify-center gap-3">
