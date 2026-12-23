@@ -8,6 +8,7 @@ import React, {
   useState,
   useTransition,
 } from "react";
+import { buildGoogleReviewWhatsAppMessage } from "@/utils/google-review-message";
 import {
   Plus,
   Search,
@@ -440,11 +441,13 @@ export function ServiceOrdersClient({
   const handleSendGoogleReview = async (order: ServiceOrder) => {
     const waDigits = formatBrazilianWaDigits(order.client_whatsapp);
     const firstName = order.client_name.trim().split(/\s+/)[0] || order.client_name;
-    const reviewLinkLine = googleReviewUrl
-      ? `\n\n⭐ Se puder nos ajudar avaliando seu atendimento no Google, leva menos de 1 minuto:\n${googleReviewUrl}`
-      : `\n\n⭐ Se puder nos deixar uma avaliação no Google sobre o nosso atendimento, agradecemos muito!`;
 
-    const msg = `Olá, ${firstName}! Tudo bem? Aqui é da *${tenantName}*.\n\nObrigado por confiar o seu *${order.vehicle_model}* (placa *${order.vehicle_plate}*) aos nossos cuidados para *${order.service_performed}*! Esperamos que esteja rodando 100%.${reviewLinkLine}\n\nConte sempre conosco! 🚗🔧`;
+    const msg = buildGoogleReviewWhatsAppMessage({
+      customerName: firstName,
+      companyName: tenantName,
+      featuredService: order.service_performed,
+      reviewUrl: googleReviewUrl || undefined,
+    });
 
     const waUrl = waDigits
       ? `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`

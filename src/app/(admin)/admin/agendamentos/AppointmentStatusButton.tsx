@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { updateAppointmentStatusAction } from '@/services/appointment.actions';
+import { buildGoogleReviewWhatsAppMessage } from '@/utils/google-review-message';
 import type { AppointmentStatus } from '@/types';
 import { Loader2, Check, CheckCheck, X } from 'lucide-react';
 
@@ -50,22 +51,11 @@ export default function AppointmentStatusButton({
       reviewLink = googleMapsUrl.trim();
     }
 
-    const lines = [
-      `Olá, ${customerName}! Tudo bem? 😊`,
-      '',
-      `Agradecemos muito pela sua presença hoje na ${tenantName}!`,
-      '',
-      'Poderia nos ajudar dedicando 30 segundos para avaliar o nosso atendimento no Google? Sua opinião é fundamental para a nossa equipe:',
-    ];
-
-    if (reviewLink) {
-      lines.push(`👉 ${reviewLink}`);
-    }
-
-    lines.push('');
-    lines.push('Muito obrigado e até a próxima!');
-
-    const message = lines.join('\n');
+    const message = buildGoogleReviewWhatsAppMessage({
+      customerName,
+      companyName: tenantName,
+      reviewUrl: reviewLink,
+    });
     const whatsappUrl = `https://wa.me/${phoneWithDDI}?text=${encodeURIComponent(message)}`;
 
     if (typeof window !== 'undefined') {

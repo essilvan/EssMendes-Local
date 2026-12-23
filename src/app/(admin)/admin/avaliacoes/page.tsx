@@ -33,24 +33,59 @@ export default async function AdminAvaliacoesPage() {
 
   const supabase = await createClient();
 
-  // Busca perfil e dados do negócio
-  const { data: profile } = await supabase
-    .from("tenant_profiles")
-    .select("name, business_category, google_maps_url, google_place_id, google_rating, google_reviews_count, rating, review_count, phone_whatsapp")
-    .eq("tenant_id", tenantContext.tenantId)
-    .maybeSingle();
+  // Busca perfil, dados do tenant e primeiro serviço ativo para sugestão de destaque
+  const [profileRes, tenantRes, servicesRes, reviewsRes] = await Promise.all([
+    supabase
+      .from("tenant_profiles")
+      .select(
+        "name, logo_url, primary_color, business_category, google_maps_url, google_place_id, google_rating, google_reviews_count, rating, review_count, phone_whatsapp"
+      )
+      .eq("tenant_id", tenantContext.tenantId)
+      .maybeSingle(),
+    supabase
+      .from("tenants")
+      .select("name, google_place_id, google_review_url, theme_niche, theme_settings")
+      .eq("id", tenantContext.tenantId)
+      .maybeSingle(),
+    supabase
+      .from("services")
+      .select("name")
+      .eq("tenant_id", tenantContext.tenantId)
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .limit(1),
+    supabase
+      .from("tenant_reviews")
+      .select("*")
+      .eq("tenant_id", tenantContext.tenantId)
+      .order("created_at", { ascending: false }),
+  ]);
 
-  // Busca avaliações do tenant
-  const { data: rawReviews } = await supabase
-    .from("tenant_reviews")
-    .select("*")
-    .eq("tenant_id", tenantContext.tenantId)
-    .order("created_at", { ascending: false });
-
-  const reviews = (rawReviews || []) as TenantReview[];
+  const profile = profileRes.data;
+  const tenantRow = tenantRes.data;
+  const reviews = (reviewsRes.data || []) as TenantReview[];
 
   const initialRating = profile?.google_rating ?? profile?.rating ?? 5.0;
   const initialReviewCount = profile?.google_reviews_count ?? profile?.review_count ?? 0;
+  const resolvedPlaceId = tenantRow?.google_place_id || profile?.google_place_id || null;
+  const resolvedReviewUrl =
+    tenantRow?.google_review_url ||
+    (resolvedPlaceId
+      ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
+          String(resolvedPlaceId).replace(/^places\//i, "").trim()
+        )}`
+      : null);
+  const resolvedNiche = String(
+    tenantRow?.theme_niche || (tenantRow?.theme_settings as any)?.niche || ""
+  ).toLowerCase();
+  const isAutomotive = /(auto|oficina|mecan|dealership|guincho)/.test(resolvedNiche);
+  const resolvedPrimaryColor =
+    (tenantRow?.theme_settings as any)?.primary_color ||
+    profile?.primary_color ||
+    (isAutomotive ? "#f59e0b" : "#0f766e");
+  const defaultFeaturedService =
+    servicesRes.data?.[0]?.name ||
+    (isAutomotive ? "troca de disco de freio" : "atendimento completo");
 
   return (
     <div className="space-y-6">
@@ -70,10 +105,14 @@ export default async function AdminAvaliacoesPage() {
 
       <ReviewsManager
         initialReviews={reviews}
-        businessName={profile?.name || tenantContext.tenant?.name || "Meu Estabelecimento"}
+        businessName={profile?.name || tenantRow?.name || tenantContext.tenant?.name || "Meu Estabelecimento"}
         businessCategory={profile?.business_category || "Serviços Locais"}
+        logoUrl={profile?.logo_url || null}
+        primaryColor={resolvedPrimaryColor}
         googleMapsUrl={profile?.google_maps_url || null}
-        googlePlaceId={profile?.google_place_id || null}
+        googlePlaceId={resolvedPlaceId}
+        googleReviewUrl={resolvedReviewUrl}
+        defaultFeaturedService={defaultFeaturedService}
         googleRating={initialRating}
         googleReviewsCount={initialReviewCount}
       />

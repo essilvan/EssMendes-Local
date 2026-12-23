@@ -9,6 +9,8 @@ import {
 } from "@/services/review.actions";
 import { generateReviewResponse } from "@/services/ai-review.actions";
 import { syncGoogleReviews } from "@/services/google-reviews.actions";
+import { GoogleReviewQrDisplayModal } from "@/components/admin/GoogleReviewQrDisplayModal";
+import { buildGoogleReviewWhatsAppMessage } from "@/utils/google-review-message";
 import type { TenantReview } from "@/types";
 import {
   Star,
@@ -27,14 +29,20 @@ import {
   Building2,
   Eye,
   EyeOff,
+  QrCode,
+  MessageCircle,
 } from "lucide-react";
 
 interface ReviewsManagerProps {
   initialReviews: TenantReview[];
   businessName?: string;
   businessCategory?: string;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
   googleMapsUrl?: string | null;
   googlePlaceId?: string | null;
+  googleReviewUrl?: string | null;
+  defaultFeaturedService?: string | null;
   googleRating?: number | null;
   googleReviewsCount?: number | null;
 }
@@ -43,8 +51,12 @@ export function ReviewsManager({
   initialReviews,
   businessName,
   businessCategory,
+  logoUrl,
+  primaryColor,
   googleMapsUrl,
   googlePlaceId,
+  googleReviewUrl,
+  defaultFeaturedService,
   googleRating,
   googleReviewsCount,
 }: ReviewsManagerProps) {
@@ -83,6 +95,23 @@ export function ReviewsManager({
   const [isPending, startTransition] = useTransition();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingVisibilityId, setTogglingVisibilityId] = useState<string | null>(null);
+
+  // Estado do Display QR Code & Gerador de Pedido de Avaliação via WhatsApp
+  const [isQrDisplayOpen, setIsQrDisplayOpen] = useState(false);
+  const [waCustomerName, setWaCustomerName] = useState("");
+  const [waCustomerPhone, setWaCustomerPhone] = useState("");
+  const [waFeaturedService, setWaFeaturedService] = useState(
+    defaultFeaturedService || "troca de disco de freio"
+  );
+  const [waReviewLink, setWaReviewLink] = useState(
+    googleReviewUrl ||
+      (googlePlaceId
+        ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
+            String(googlePlaceId).replace(/^places\//i, "").trim()
+          )}`
+        : googleMapsUrl || "")
+  );
+  const [copiedWaMessage, setCopiedWaMessage] = useState(false);
 
   // Sincronizar Avaliações Reais via Link do Google Maps ou Place ID
   const handleSyncGoogle = async (e?: React.FormEvent) => {
@@ -294,6 +323,38 @@ export function ReviewsManager({
 
   const mapsLink = googleMapsUrl || (businessName ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(businessName)}` : null);
 
+  const reviewRequestMessage = buildGoogleReviewWhatsAppMessage({
+    customerName: waCustomerName,
+    companyName: businessName || "nossa equipe",
+    featuredService: waFeaturedService,
+    reviewUrl: waReviewLink,
+  });
+
+  const handleCopyReviewRequest = async () => {
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(reviewRequestMessage);
+        setCopiedWaMessage(true);
+        setTimeout(() => setCopiedWaMessage(false), 2500);
+      }
+    } catch {}
+  };
+
+  const handleOpenReviewWhatsApp = () => {
+    const digits = waCustomerPhone.replace(/\D/g, "");
+    const phoneWithDdi = digits
+      ? digits.startsWith("55")
+        ? digits
+        : `55${digits}`
+      : "";
+    const waUrl = phoneWithDdi
+      ? `https://wa.me/${phoneWithDdi}?text=${encodeURIComponent(reviewRequestMessage)}`
+      : `https://wa.me/?text=${encodeURIComponent(reviewRequestMessage)}`;
+    if (typeof window !== "undefined") {
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Barra de Feedback */}
@@ -313,6 +374,132 @@ export function ReviewsManager({
           <span>{feedback.message}</span>
         </div>
       )}
+
+      {/* Plaquinha QR Code de Balcão + Pedido de Avaliação no WhatsApp */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="space-y-0.5">
+            <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <QrCode className="h-4 w-4 text-amber-500" />
+              <span>Plaquinha QR Code &amp; Pedido de Avaliação no WhatsApp</span>
+            </h2>
+            <p className="text-xs text-slate-500">
+              Imprima o display profissional de balcão (A5/A4 ou PNG) ou envie o convite natural pelo WhatsApp incentivando o cliente a citar o serviço realizado.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsQrDisplayOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm transition cursor-pointer"
+          >
+            <QrCode className="h-4 w-4" />
+            <span>Gerar Plaquinha / QR Code (PNG/PDF)</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+              Nome do Cliente
+            </label>
+            <input
+              type="text"
+              value={waCustomerName}
+              onChange={(e) => setWaCustomerName(e.target.value)}
+              placeholder="Ex: Carlos"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+              WhatsApp (Opcional)
+            </label>
+            <input
+              type="tel"
+              value={waCustomerPhone}
+              onChange={(e) => setWaCustomerPhone(e.target.value)}
+              placeholder="Ex: (61) 99999-9999"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+              Serviço em Destaque (SEO)
+            </label>
+            <input
+              type="text"
+              value={waFeaturedService}
+              onChange={(e) => setWaFeaturedService(e.target.value)}
+              placeholder="Ex: troca de disco de freio"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+              Link de Avaliação Google
+            </label>
+            <input
+              type="url"
+              value={waReviewLink}
+              onChange={(e) => setWaReviewLink(e.target.value)}
+              placeholder="https://search.google.com/local/writereview?placeid=..."
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Prévia da Mensagem (WhatsApp)
+          </p>
+          <p className="text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
+            {reviewRequestMessage}
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleCopyReviewRequest}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-800 transition cursor-pointer"
+            >
+              {copiedWaMessage ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="text-emerald-700">Mensagem Copiada!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5 text-slate-500" />
+                  <span>Copiar Mensagem</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenReviewWhatsApp}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>Abrir no WhatsApp</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <GoogleReviewQrDisplayModal
+        isOpen={isQrDisplayOpen}
+        onClose={() => setIsQrDisplayOpen(false)}
+        companyName={businessName || "Meu Estabelecimento"}
+        logoUrl={logoUrl}
+        googlePlaceId={googlePlaceId}
+        googleReviewUrl={waReviewLink || googleReviewUrl}
+        googleMapsUrl={googleMapsUrl}
+        primaryColor={primaryColor}
+      />
 
       {/* Sincronizador Oficial do Google Meu Negócio (Google Places API) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
