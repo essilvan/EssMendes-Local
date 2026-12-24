@@ -345,10 +345,11 @@ export function PostsManager({
     const timeoutId = setTimeout(() => controller.abort(), 50000);
 
     try {
+      const customTitle = title.trim();
       const excludeTitles = Array.from(
         new Set(
           [
-            title,
+            ...(customTitle ? [] : [title]),
             ...sessionTitles,
             ...posts.map((p) => p.title),
           ].filter(Boolean)
@@ -370,6 +371,7 @@ export function PostsManager({
         signal: controller.signal,
         body: JSON.stringify({
           niche: tenantNiche,
+          customTitle: customTitle || undefined,
           excludeTitles,
           excludeImageUrls,
         }),
@@ -379,7 +381,7 @@ export function PostsManager({
       const generated = res?.data || res?.post;
 
       if (response.ok && res?.success && generated) {
-        const nextTitle = generated.title || "";
+        const nextTitle = customTitle || generated.title || "";
         const nextContent = generated.content || "";
         const nextTags = generated.tags || generated.keywords || "";
         const nextMeta =
@@ -394,7 +396,9 @@ export function PostsManager({
           (nextCtaType === "link" && isRestaurant ? `/${slug}#cardapio` : "");
         const nextImage = generated.imageUrl || generated.image_url || "";
 
-        setTitle(nextTitle);
+        if (!customTitle) {
+          setTitle(nextTitle);
+        }
         setContent(nextContent);
         setTags(nextTags);
         setMetaDescription(nextMeta);
@@ -416,11 +420,19 @@ export function PostsManager({
           );
         }
         setIsAdding(true);
-        const pillarInfo = generated.pillar ? ` [${generated.pillar}]` : "";
-        setFeedback({
-          type: "success",
-          message: `✨ Publicação inédita gerada com IA${pillarInfo}! Os campos e a imagem de capa foram preenchidos abaixo. Revise e clique em "Postar Agora".`,
-        });
+        if (customTitle) {
+          setFeedback({
+            type: "success",
+            message:
+              '✨ Conteúdo gerado com IA a partir do seu título! Revise os campos abaixo e clique em "Postar Agora".',
+          });
+        } else {
+          const pillarInfo = generated.pillar ? ` [${generated.pillar}]` : "";
+          setFeedback({
+            type: "success",
+            message: `✨ Publicação inédita gerada com IA${pillarInfo}! Os campos e a imagem de capa foram preenchidos abaixo. Revise e clique em "Postar Agora".`,
+          });
+        }
       } else {
         setFeedback({
           type: "error",

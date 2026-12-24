@@ -19,6 +19,7 @@ export interface GeneratePostParams {
   servicesList?: string[];
   targetCity?: string;
   focusTopic?: string;
+  customTitle?: string;
   pillarId?: string;
   excludeTitles?: string[];
   excludeImageUrls?: string[];
@@ -1424,8 +1425,13 @@ export async function generateLocalSeoPost(
       tenantRow?.slug
     );
 
-    // 3. Sorteia um subtema específico do nicho que ainda NÃO aparece nos existingTitles
+    const customTitle =
+      typeof params?.customTitle === "string" ? params.customTitle.trim() : "";
+    const hasCustomTitle = customTitle.length > 0;
+
+    // 3. Sorteia um subtema específico do nicho que ainda NÃO aparece nos existingTitles (quando não houver título manual)
     const freshSubtopic =
+      customTitle ||
       params?.focusTopic ||
       pickFreshSubtopicForNiche(bucketKey, existingTitles);
 
@@ -1433,8 +1439,39 @@ export async function generateLocalSeoPost(
       .toString(36)
       .substring(2, 8)}`;
 
-    // 4. Prompt estrito em PT-BR com bloqueio explícito de repetição e de placeholders
-    const prompt = `Gere uma publicação inédita e persuasiva de novidades/artigo otimizada para SEO Local no Google.
+    // 4. Prompt estrito em PT-BR (modo título manual vs. pilares automáticos)
+    const prompt = hasCustomTitle
+      ? `Gere uma publicação otimizada para SEO Local no Google ESTRITAMENTE sobre o título definido manualmente pelo usuário.
+Semente de variação única: ${randomGenerationSeed}
+
+TÍTULO OBRIGATÓRIO DEFINIDO PELO USUÁRIO (NÃO ALTERE O TEMA):
+"${customTitle}"
+
+DADOS REAIS DO ESTABELECIMENTO:
+- Nome do Estabelecimento: ${businessName}
+- Nicho Real: ${nicheContext.nicheLabel} (bucket: ${bucketKey})
+- Cidade / Região Real: ${targetCity}
+- Top Produtos / Pratos / Serviços Reais: ${nicheContext.defaultServices.join(", ")}
+
+${nicheContext.domainGuidelines}
+
+REGRAS ESTRITAS E OBRIGATÓRIAS DE SAÍDA:
+1. Retorne APENAS um objeto JSON puro e válido, sem blocos markdown (\`\`\`json) e sem nenhuma frase antes ou depois do JSON.
+2. O conteúdo deve ser 100% em Português do Brasil (PT-BR), com linguagem técnica e acessível adequada ao nicho ${nicheContext.nicheLabel}.
+3. PROIBIDO desviar do tema "${customTitle}" ou usar placeholders genéricos como "sua cidade", "segmento de serviços", "[insira aqui]" ou textos em inglês. Sempre cite "${businessName}" e "${targetCity}".
+4. O campo "title" deve repetir exatamente "${customTitle}".
+5. O campo "content" deve ter entre 110 e 170 palavras divididas em 2 ou 3 parágrafos claros, explicando detalhadamente o assunto "${customTitle}", citando "${businessName}" em "${targetCity}" e chamando para "${nicheContext.defaultCtaLabel}".
+6. O campo "keywords" deve conter 5 palavras-chave locais separadas por vírgula em PT-BR diretamente ligadas a "${customTitle}" e "${targetCity}".
+7. O campo "meta_description" deve ter até 155 caracteres em PT-BR resumindo o artigo sobre "${customTitle}" em "${targetCity}" para o Google.
+
+FORMATO EXATO DO JSON:
+{
+  "title": "${customTitle.replace(/"/g, '\\"')}",
+  "content": "...",
+  "keywords": "...",
+  "meta_description": "..."
+}`
+      : `Gere uma publicação inédita e persuasiva de novidades/artigo otimizada para SEO Local no Google.
 Semente de variação única: ${randomGenerationSeed}
 
 DADOS REAIS DO ESTABELECIMENTO:
@@ -1471,14 +1508,21 @@ FORMATO EXATO DO JSON:
   "meta_description": "..."
 }`;
 
-    const fallbackTemplate = buildStructuredNicheFallbackPost({
-      bucketKey,
-      businessName,
-      targetCity,
-      catalogItems: top5CatalogItems,
-      freshSubtopic,
-      existingTitles,
-    });
+    const fallbackTemplate = hasCustomTitle
+      ? {
+          title: customTitle,
+          content: `Se você busca atendimento especializado sobre ${customTitle} em ${targetCity}, a equipe da ${businessName} está preparada para oferecer diagnóstico preciso, transparência e alto padrão técnico em cada etapa.\n\nAtuando com foco em qualidade e agilidade no segmento de ${nicheContext.nicheLabel}, cuidamos de todos os detalhes com excelência para garantir segurança, durabilidade e tranquilidade para clientes de ${targetCity} e região.\n\nFale agora mesmo com a ${businessName} e solicite seu atendimento: ${nicheContext.defaultCtaLabel}.`,
+          keywords: `${customTitle.toLowerCase()}, ${businessName.toLowerCase()}, ${nicheContext.nicheLabel.toLowerCase()} ${targetCity.toLowerCase()}, atendimento especializado ${targetCity.toLowerCase()}, orçamento ${targetCity.toLowerCase()}`,
+          meta_description: `${customTitle} em ${targetCity} com a ${businessName}. Atendimento especializado, qualidade e agilidade para você.`,
+        }
+      : buildStructuredNicheFallbackPost({
+          bucketKey,
+          businessName,
+          targetCity,
+          catalogItems: top5CatalogItems,
+          freshSubtopic,
+          existingTitles,
+        });
 
     let postData: Record<string, any> = fallbackTemplate;
     let sourceUsed: "gemini" | "fallback" = "gemini";
@@ -1524,11 +1568,13 @@ FORMATO EXATO DO JSON:
       sourceUsed = "fallback";
     }
 
-    const parsedTitle = enforceNoPlaceholders(
-      sanitizeAiText(postData.title) || fallbackTemplate.title,
-      targetCity,
-      nicheContext.nicheLabel
-    );
+    const parsedTitle = hasCustomTitle
+      ? customTitle
+      : enforceNoPlaceholders(
+          sanitizeAiText(postData.title) || fallbackTemplate.title,
+          targetCity,
+          nicheContext.nicheLabel
+        );
 
     const parsedContent = enforceNoPlaceholders(
       sanitizeAiText(postData.content) || fallbackTemplate.content,
@@ -1591,7 +1637,7 @@ FORMATO EXATO DO JSON:
         ctaUrl: nicheContext.defaultCtaUrl,
         imageUrl: finalImageUrl,
         source: sourceUsed,
-        pillar: selectedPillar.name,
+        pillar: hasCustomTitle ? undefined : selectedPillar.name,
       },
     };
   } catch (err: any) {
