@@ -69,7 +69,14 @@ export const PLANS: Record<PlanTier, PlanConfig> = {
  * Retorna os detalhes de um plano pelo ID com fallback seguro para 'free'
  */
 export function getPlanConfig(planTier?: string | null): PlanConfig {
-  if (planTier === 'pro') return PLANS.pro;
+  if (
+    planTier === 'pro' ||
+    planTier === 'essencial' ||
+    planTier === 'profissional' ||
+    planTier === 'completo'
+  ) {
+    return PLANS.pro;
+  }
   return PLANS.free;
 }
 

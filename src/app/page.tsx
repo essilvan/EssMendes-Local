@@ -19,7 +19,10 @@ import {
   Check,
   Zap,
   Store,
+  Minus,
+  Info,
 } from "lucide-react";
+import { PLAN_TIER_LIST, SETUP_FEE_NOTE } from "@/utils/plan-tiers";
 
 export const dynamic = "force-dynamic";
 
@@ -344,192 +347,128 @@ export default async function HomePage() {
 
       {/* Planos e Preços */}
       <section id="planos" className="py-20 px-4 sm:px-6">
-        <div className="mx-auto max-w-5xl space-y-12">
+        <div className="mx-auto max-w-6xl space-y-10">
           <div className="text-center space-y-2">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800 border border-teal-200/60">
               <Zap className="h-3.5 w-3.5 text-amber-500" />
-              <span>Comece com 7 Dias Grátis sem Cartão</span>
+              <span>Planos Sob Medida para Negócios Locais</span>
             </div>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 pt-1">
               Planos Transparentes para o seu Negócio Local
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-xl mx-auto">
-              Experimente todas as ferramentas por 7 dias inteiramente grátis. Escolha o plano que melhor se adapta à sua empresa.
+            <p className="text-xs sm:text-sm text-slate-500 max-w-2xl mx-auto">
+              Escolha o plano ideal para manter seu site profissional, sua ficha do Google otimizada e suas avaliações em alta.
             </p>
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-2 max-w-4xl mx-auto items-stretch">
-            {/* Card: Plano Pro Mensal */}
-            <div className="relative rounded-2xl border-2 border-teal-700 bg-white p-8 space-y-6 flex flex-col justify-between shadow-xl ring-4 ring-teal-700/10">
-              <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-teal-800 px-3.5 py-1 text-xs font-bold text-white shadow-sm">
-                  <Sparkles className="h-3 w-3 text-amber-300" />
-                  Mais Popular • Teste Grátis 7 Dias
-                </span>
-              </div>
-
-              <div className="space-y-4 pt-1">
-                <div>
-                  <h3 className="text-xl font-bold text-slate-900">Plano Pro Mensal</h3>
-                  <p className="text-xs text-slate-500">
-                    Acesso completo com pagamento mensal sem fidelidade ou multa.
-                  </p>
-                </div>
-
-                <div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-4xl font-black text-slate-900">R$ 97,00</span>
-                    <span className="text-xs text-slate-500"> / mês</span>
-                  </div>
-                  <p className="text-[11px] text-teal-700 font-semibold mt-1 flex items-center gap-1">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>Pix Instantâneo ou Cartão de Crédito em até 12x via Mercado Pago</span>
-                  </p>
-                </div>
-
-                <div className="space-y-2.5 pt-4 border-t border-slate-100">
-                  <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Recursos Inclusos:
-                  </p>
-                  <ul className="space-y-2.5 text-xs text-slate-700">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span className="font-semibold text-slate-900">7 Dias de Teste Grátis</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>Sincronização em tempo real com Google Maps & Reviews</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>Cálculo preciso de horários (Fuso de Brasília)</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>Gerador Canvas de Antes & Depois para redes sociais</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>Temas especializados por nicho (Oficina, Saúde, Gastronomia, etc.)</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>Agendamentos e clientes ilimitados com anti double-booking</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>Confirmação e conversão direta no WhatsApp</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>SEO Local Avançado com Schema.org LocalBusiness</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span>Suporte prioritário via WhatsApp</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <Link
-                  href="/register"
-                  className="flex items-center justify-center gap-2 w-full text-center rounded-xl bg-teal-800 py-3.5 text-sm font-bold text-white shadow-md hover:bg-teal-900 active:scale-[0.99] transition cursor-pointer"
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+            {PLAN_TIER_LIST.map((plan) => {
+              const isRecommended = Boolean(plan.recommended);
+              return (
+                <div
+                  key={plan.id}
+                  className={`relative rounded-2xl p-7 space-y-6 flex flex-col justify-between transition ${
+                    isRecommended
+                      ? "border-2 border-teal-600 bg-white shadow-xl ring-4 ring-teal-600/10"
+                      : "border border-slate-200 bg-white shadow-md"
+                  }`}
                 >
-                  <span>Começar Teste Grátis de 7 Dias</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <p className="text-[11px] text-center text-slate-400 mt-2">
-                  Sem cartão necessário para iniciar o teste.
-                </p>
-              </div>
-            </div>
+                  {isRecommended && (
+                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-teal-800 px-3.5 py-1 text-xs font-bold text-white shadow-sm whitespace-nowrap">
+                        <Sparkles className="h-3 w-3 text-amber-300" />
+                        <span>{plan.badge || "Mais Recomendado"}</span>
+                      </span>
+                    </div>
+                  )}
 
-            {/* Card: Plano Pro Anual */}
-            <div className="relative rounded-2xl border border-amber-300 bg-gradient-to-b from-amber-50/40 via-white to-white p-8 space-y-6 flex flex-col justify-between shadow-lg">
-              <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-600 px-3.5 py-1 text-xs font-bold text-white shadow-sm">
-                  <Sparkles className="h-3 w-3 text-amber-200" />
-                  Melhor Custo-Benefício • 2 Meses Grátis
-                </span>
-              </div>
+                  <div className="space-y-4 pt-1">
+                    <div>
+                      <h3 className="text-xl font-extrabold text-slate-900">
+                        {plan.number}. {plan.name}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        {plan.tagline}
+                      </p>
+                    </div>
 
-              <div className="space-y-4 pt-1">
-                <div>
-                  <h3 className="text-xl font-bold text-slate-900">Plano Pro Anual</h3>
-                  <p className="text-xs text-slate-500">
-                    Máxima economia com 2 meses gratuitos e setup assistido pela equipe.
-                  </p>
-                </div>
+                    <div>
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-4xl font-black text-slate-900">
+                          R$ {plan.defaultMonthlyPrice}
+                        </span>
+                        <span className="text-xs text-slate-500"> / mês</span>
+                      </div>
+                      <p className="text-[11px] text-teal-700 font-semibold mt-1">
+                        Posts no Google: {plan.postsLabel}
+                      </p>
+                    </div>
 
-                <div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-4xl font-black text-slate-900">R$ 970,00</span>
-                    <span className="text-xs text-slate-500"> / ano</span>
+                    <div className="space-y-2.5 pt-4 border-t border-slate-100">
+                      <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                        Recursos do plano:
+                      </p>
+                      <ul className="space-y-2.5 text-xs">
+                        {plan.features.map((feat, idx) => (
+                          <li
+                            key={`${plan.id}-lp-feat-${idx}`}
+                            className={`flex items-start gap-2 leading-snug ${
+                              feat.status === "excluded"
+                                ? "text-slate-400"
+                                : "text-slate-700"
+                            }`}
+                          >
+                            {feat.status === "included" ? (
+                              <CheckCircle2
+                                className={`h-4 w-4 shrink-0 mt-0.5 ${
+                                  isRecommended ? "text-teal-600" : "text-emerald-600"
+                                }`}
+                              />
+                            ) : feat.status === "excluded" ? (
+                              <Minus className="h-4 w-4 shrink-0 mt-0.5 text-slate-300" />
+                            ) : (
+                              <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
+                            )}
+                            <span>
+                              {feat.text}
+                              {feat.emphasis ? (
+                                <>
+                                  {" "}
+                                  <strong className="text-slate-900">
+                                    {feat.emphasis}
+                                  </strong>
+                                </>
+                              ) : null}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-amber-700 font-bold mt-1">
-                    Equivalente a R$ 80,83/mês • Economia real de R$ 194,00 no ano
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Parcelamento em até 12x no cartão ou Pix via Mercado Pago
-                  </p>
-                </div>
 
-                <div className="space-y-2.5 pt-4 border-t border-slate-100">
-                  <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Tudo do Plano Pro mais:
-                  </p>
-                  <ul className="space-y-2.5 text-xs text-slate-700">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span className="font-semibold text-slate-900">2 Meses Inteiramente Grátis</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span className="font-semibold text-slate-900">Setup Assistido & Configuração Inicial Guiada</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span>Sincronização em tempo real com Google Maps & Reviews</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span>Cálculo preciso de horários com Horário de Brasília</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span>Gerador Canvas de Antes & Depois para redes sociais</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span>Temas especializados por nicho (Oficina, Saúde, Gastronomia, etc.)</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span>Suporte VIP e consultoria de SEO Local via WhatsApp</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      <span>Suporte para conexão de domínio próprio (.com.br)</span>
-                    </li>
-                  </ul>
+                  <div className="pt-2">
+                    <Link
+                      href={`/register?plan=${plan.id}`}
+                      className={`flex items-center justify-center gap-2 w-full text-center rounded-xl py-3.5 px-4 text-sm font-bold shadow-md active:scale-[0.99] transition cursor-pointer ${
+                        isRecommended
+                          ? "bg-teal-800 hover:bg-teal-900 text-white"
+                          : "bg-slate-900 hover:bg-slate-800 text-white"
+                      }`}
+                    >
+                      <span>
+                        Escolher {plan.name} (R$ {plan.defaultMonthlyPrice}/mês)
+                      </span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </div>
                 </div>
-              </div>
+              );
+            })}
+          </div>
 
-              <div className="pt-2">
-                <Link
-                  href="/register"
-                  className="flex items-center justify-center gap-2 w-full text-center rounded-xl bg-amber-600 py-3.5 text-sm font-bold text-white shadow-md hover:bg-amber-700 active:scale-[0.99] transition cursor-pointer"
-                >
-                  <span>Assinar Plano Anual com Desconto</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <p className="text-[11px] text-center text-slate-400 mt-2">
-                  Ativação imediata com 2 meses grátis.
-                </p>
-              </div>
-            </div>
+          <div className="max-w-4xl mx-auto rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
+            <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">{SETUP_FEE_NOTE}</p>
           </div>
         </div>
       </section>

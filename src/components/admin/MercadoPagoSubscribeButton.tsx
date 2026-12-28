@@ -26,6 +26,7 @@ interface MercadoPagoSubscribeButtonProps {
   payerCpf?: string;
   offerType?: OfferType;
   type?: "setup" | OfferType;
+  planTier?: "essencial" | "profissional" | "completo";
   period?: "monthly" | "yearly";
   amount?: number;
   description?: string;
@@ -103,6 +104,7 @@ export function MercadoPagoSubscribeButton({
   payerCpf = "",
   offerType: initialOfferType,
   type,
+  planTier,
   period,
   amount: explicitAmount,
   description,
@@ -164,6 +166,7 @@ export function MercadoPagoSubscribeButton({
           method,
           offerType: effectiveOfferType,
           type: effectiveOfferType,
+          planTier,
           period: period || (effectiveOfferType === "yearly" ? "yearly" : "monthly"),
           customAmount: effectiveAmount,
           amount: effectiveAmount,

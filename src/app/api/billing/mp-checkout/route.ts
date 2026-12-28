@@ -283,6 +283,13 @@ export async function POST(req: Request) {
     // Integração Dinâmica: Ao gerar a cobrança (Pix/Cartão) para renovação da mensalidade do tenant,
     // buscar o valor dinâmico do banco (const amount = Number(tenant.monthly_fee_amount) || 97.00)
     // e não utilizar valores estáticos fixos no código.
+    const requestedPlanTier =
+      body.planTier === "essencial" ||
+      body.planTier === "profissional" ||
+      body.planTier === "completo"
+        ? (body.planTier as "essencial" | "profissional" | "completo")
+        : null;
+
     if (offerType === "monthly_renewal" && !isYearly) {
       let tenantMonthlyFee = (authContext?.tenant as any)?.monthly_fee_amount;
 
@@ -313,11 +320,20 @@ export async function POST(req: Request) {
         }
       }
 
-      const tenantObj = { monthly_fee_amount: tenantMonthlyFee };
-      const amount = Number(tenantObj.monthly_fee_amount) || Number(body.customAmount) || Number(body.amount) || 97.00;
+      const planDefaultPrices: Record<string, number> = {
+        essencial: 97,
+        profissional: 147,
+        completo: 197,
+      };
+      const amount = requestedPlanTier
+        ? Number(body.amount) || Number(body.customAmount) || planDefaultPrices[requestedPlanTier]
+        : Number(tenantMonthlyFee) || Number(body.customAmount) || Number(body.amount) || 97.00;
       itemPrice = amount;
       if (!body.description) {
-        itemTitle = `Mensalidade Vitrine EssMendes (R$ ${amount.toFixed(2).replace(".", ",")}) - ${tenantName}`;
+        const planNameLabel = requestedPlanTier
+          ? `Plano ${requestedPlanTier.charAt(0).toUpperCase() + requestedPlanTier.slice(1)}`
+          : "Mensalidade Vitrine EssMendes";
+        itemTitle = `${planNameLabel} (R$ ${amount.toFixed(2).replace(".", ",")}) - ${tenantName}`;
       }
     }
 
@@ -327,10 +343,11 @@ export async function POST(req: Request) {
       offerType === "semiannual";
     const chargeType: "setup" | "monthly" = isSetupOffer ? "setup" : "monthly";
 
-    // Embutir na external_reference o tenantId, charge_type, offerType, type, period e dias
+    // Embutir na external_reference o tenantId, charge_type, plan_tier, offerType, type, period e dias
     const externalReference = JSON.stringify({
       tenantId,
       charge_type: chargeType,
+      ...(requestedPlanTier ? { plan_tier: requestedPlanTier } : {}),
       offerType,
       type: offerType,
       period: isYearly ? "yearly" : "monthly",
@@ -370,6 +387,7 @@ export async function POST(req: Request) {
           metadata: {
             tenant_id: tenantId,
             charge_type: chargeType,
+            ...(requestedPlanTier ? { plan_tier: requestedPlanTier } : {}),
             offer_type: offerType,
             period: isYearly ? "yearly" : "monthly",
           },
@@ -417,6 +435,7 @@ export async function POST(req: Request) {
         metadata: {
           tenant_id: tenantId,
           charge_type: chargeType,
+          ...(requestedPlanTier ? { plan_tier: requestedPlanTier } : {}),
           offer_type: offerType,
           period: isYearly ? "yearly" : "monthly",
         },

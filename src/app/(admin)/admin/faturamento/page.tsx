@@ -1,16 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
-import { PLANS, getPlanConfig, validateServiceLimit } from "@/config/plans";
+import { getPlanConfig, validateServiceLimit } from "@/config/plans";
+import {
+  PLAN_TIERS,
+  resolveActivePlanTier,
+} from "@/utils/plan-tiers";
+import { BillingPlansGrid } from "@/components/admin/BillingPlansGrid";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import {
   CreditCard,
-  CheckCircle2,
-  XCircle,
-  Sparkles,
   Zap,
   ShieldCheck,
-  ArrowRight,
   AlertCircle,
   HelpCircle,
   MessageCircle,
@@ -45,8 +45,8 @@ export default async function AdminFaturamentoPage() {
 
   const supabase = await createClient();
   const tenantId = tenantContext.tenantId;
-  const currentPlanTier = tenantContext.tenant?.plan_tier || "free";
-  const currentPlan = getPlanConfig(currentPlanTier);
+  const rawPlanTier = tenantContext.tenant?.plan_tier || "free";
+  const currentPlan = getPlanConfig(rawPlanTier);
 
   const [{ count: servicesCount }, { data: rawTenantRow }, { data: tenantProfileRow }] = await Promise.all([
     supabase
@@ -58,13 +58,23 @@ export default async function AdminFaturamentoPage() {
   ]);
 
   const activeServices = servicesCount || 0;
-  const limitCheck = validateServiceLimit(activeServices, currentPlanTier);
+  const effectivePlanTierRaw = (rawTenantRow as any)?.plan_tier || rawPlanTier;
+  const limitCheck = validateServiceLimit(activeServices, effectivePlanTierRaw);
 
   const monthlyFeeAmount =
-    tenantContext.tenant?.monthly_fee_amount !== null &&
-    tenantContext.tenant?.monthly_fee_amount !== undefined
+    (rawTenantRow as any)?.monthly_fee_amount !== null &&
+    (rawTenantRow as any)?.monthly_fee_amount !== undefined
+      ? Number((rawTenantRow as any).monthly_fee_amount)
+      : tenantContext.tenant?.monthly_fee_amount !== null &&
+        tenantContext.tenant?.monthly_fee_amount !== undefined
       ? Number(tenantContext.tenant.monthly_fee_amount)
       : 97;
+
+  const activePlanTier = resolveActivePlanTier(effectivePlanTierRaw, monthlyFeeAmount);
+  const activePlanDetails = activePlanTier ? PLAN_TIERS[activePlanTier] : null;
+  const activePlanDisplayTitle = activePlanDetails
+    ? `${activePlanDetails.name} · R$ ${monthlyFeeAmount.toFixed(0)}/mês`
+    : "Gratuito";
 
   const expirationDateRaw =
     tenantContext.tenant?.subscription_expires_at ||
@@ -154,7 +164,7 @@ export default async function AdminFaturamentoPage() {
             </p>
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-2xl font-extrabold text-slate-900">
-                Plano {currentPlan.name}
+                {activePlanDisplayTitle}
               </h2>
               {isExpired ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">
@@ -169,7 +179,9 @@ export default async function AdminFaturamentoPage() {
               )}
             </div>
             <p className="text-xs text-slate-500">
-              {currentPlan.description}
+              {activePlanDetails
+                ? `${activePlanDetails.tagline} (${activePlanDetails.shortPostsBadge})`
+                : currentPlan.description}
             </p>
           </div>
 
@@ -218,7 +230,7 @@ export default async function AdminFaturamentoPage() {
                 }}
               />
             </div>
-            {currentPlanTier === "free" && limitCheck.remaining === 0 && (
+            {!activePlanTier && limitCheck.remaining === 0 && (
               <p className="text-[11px] text-amber-700 font-medium">
                 Você atingiu o limite de 3 serviços do plano Gratuito.
               </p>
@@ -253,128 +265,12 @@ export default async function AdminFaturamentoPage() {
           </p>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Card: Plano Free */}
-          <div
-            className={`rounded-2xl border p-6 sm:p-8 space-y-6 flex flex-col justify-between ${
-              currentPlanTier === "free"
-                ? "border-slate-300 bg-white ring-1 ring-slate-200"
-                : "border-slate-200 bg-slate-50/50"
-            }`}
-          >
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">{PLANS.free.name}</h3>
-                  <p className="text-xs text-slate-500">{PLANS.free.description}</p>
-                </div>
-                {currentPlanTier === "free" && (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
-                    Seu Plano Atual
-                  </span>
-                )}
-              </div>
-
-              <div>
-                <span className="text-3xl font-black text-slate-900">R$ 0</span>
-                <span className="text-xs text-slate-500"> / mês (para sempre)</span>
-              </div>
-
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Incluso no plano:
-                </p>
-                <ul className="space-y-2 text-xs text-slate-600">
-                  {PLANS.free.features.map((feat) => (
-                    <li key={feat} className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                  {PLANS.free.notIncluded?.map((feat) => (
-                    <li key={feat} className="flex items-center gap-2 text-slate-400">
-                      <XCircle className="h-4 w-4 text-slate-300 shrink-0" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            <div className="pt-4">
-              <button
-                type="button"
-                disabled={currentPlanTier === "free"}
-                className="w-full rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-xs font-bold text-slate-500 cursor-not-allowed text-center"
-              >
-                {currentPlanTier === "free" ? "Plano em Uso" : "Migrar para Gratuito"}
-              </button>
-            </div>
-          </div>
-
-          {/* Card: Plano Pro (Destaque) */}
-          <div className="relative rounded-2xl border-2 border-teal-600 bg-white p-6 sm:p-8 space-y-6 flex flex-col justify-between shadow-lg ring-4 ring-teal-600/10">
-            {/* Badge de Destaque */}
-            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-teal-800 px-3.5 py-1 text-xs font-bold text-white shadow-sm">
-                <Sparkles className="h-3 w-3 text-amber-300" />
-                {PLANS.pro.badge}
-              </span>
-            </div>
-
-            <div className="space-y-4 pt-1">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">{PLANS.pro.name}</h3>
-                <p className="text-xs text-slate-500">{PLANS.pro.description}</p>
-              </div>
-
-              <div>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-black text-slate-900">
-                    {formatCurrency(PLANS.pro.priceMonthly)}
-                  </span>
-                  <span className="text-xs text-slate-500"> / mês</span>
-                </div>
-                <p className="text-[11px] text-teal-700 font-semibold mt-0.5">
-                  ou {formatCurrency(PLANS.pro.priceYearly)} no plano anual (2 meses grátis)
-                </p>
-              </div>
-
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Tudo do Gratuito mais:
-                </p>
-                <ul className="space-y-2 text-xs text-slate-700">
-                  {PLANS.pro.features.map((feat) => (
-                    <li key={feat} className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-teal-600 shrink-0" />
-                      <span className="font-medium">{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-              <div className="pt-4">
-                {currentPlanTier === "pro" ? (
-                  <Link
-                    href="/admin/assinatura"
-                    className="block w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 transition px-4 py-3 text-xs font-bold text-white text-center shadow-sm"
-                  >
-                    ✓ Gerenciar Assinatura Pro
-                  </Link>
-                ) : (
-                  <Link
-                    href="/admin/assinatura"
-                    className="flex items-center justify-center gap-2 w-full rounded-xl bg-teal-800 px-4 py-3 text-sm font-bold text-white shadow-md hover:bg-teal-900 transition"
-                  >
-                    <span>Fazer Upgrade para o Pro (R$ 97/mês)</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                )}
-              </div>
-          </div>
-        </div>
+        <BillingPlansGrid
+          tenantId={tenantId}
+          tenantName={tenantContext.tenant?.name || "Meu Estabelecimento"}
+          userEmail={(rawTenantRow as any)?.contact_email || undefined}
+          activePlanTier={activePlanTier}
+        />
       </div>
 
       {/* FAQ Rápido sobre Cobrança */}

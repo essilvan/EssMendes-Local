@@ -19,9 +19,11 @@ export async function POST(req: Request) {
 function resolveChargeInfo(payment: any): {
   tenantId: string | null;
   chargeType: "setup" | "monthly";
+  planTier: string | null;
   offerType: string | null;
   period: string | null;
   days: number;
+  amount: number | null;
 } {
   let tenantId: string | null =
     payment?.metadata?.tenant_id ? String(payment.metadata.tenant_id) : null;
@@ -29,9 +31,13 @@ function resolveChargeInfo(payment: any): {
     payment?.metadata?.offer_type ? String(payment.metadata.offer_type) : null;
   let metaChargeType: string | null =
     payment?.metadata?.charge_type ? String(payment.metadata.charge_type) : null;
+  let planTier: string | null =
+    payment?.metadata?.plan_tier ? String(payment.metadata.plan_tier) : null;
   let period: string | null =
     payment?.metadata?.period ? String(payment.metadata.period) : null;
   let days = period === "yearly" ? 365 : 30;
+  let amount: number | null =
+    payment?.transaction_amount ? Number(payment.transaction_amount) : null;
 
   if (payment?.external_reference) {
     try {
@@ -40,7 +46,9 @@ function resolveChargeInfo(payment: any): {
         tenantId = tenantId || parsed.tenantId || null;
         offerType = offerType || parsed.offerType || parsed.type || null;
         metaChargeType = metaChargeType || parsed.charge_type || null;
+        planTier = planTier || parsed.plan_tier || null;
         period = period || parsed.period || null;
+        if (!amount && parsed.amount) amount = Number(parsed.amount);
         days =
           Number(parsed.days) ||
           (period === "yearly" || offerType === "yearly" ? 365 : 30);
@@ -64,9 +72,11 @@ function resolveChargeInfo(payment: any): {
   return {
     tenantId,
     chargeType: isSetupCharge ? "setup" : "monthly",
+    planTier,
     offerType,
     period,
     days,
+    amount,
   };
 }
 
@@ -144,13 +154,17 @@ async function handleStatusCheck(req: Request) {
 
       const updatePayload: Record<string, any> = {
         subscription_status: "active",
-        plan_tier: "pro",
+        plan_tier: info.planTier || "pro",
         mp_payment_id: cleanPaymentId,
         current_period_end: expirationDate.toISOString(),
         subscription_expires_at: expirationDate.toISOString(),
         next_billing_date: expirationDate.toISOString(),
         updated_at: now.toISOString(),
       };
+
+      if (info.chargeType === "monthly" && info.amount && info.amount > 0) {
+        updatePayload.monthly_fee_amount = info.amount;
+      }
 
       if (info.offerType) {
         updatePayload.subscription_plan = info.offerType;
