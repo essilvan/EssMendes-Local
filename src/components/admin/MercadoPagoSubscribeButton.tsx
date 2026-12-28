@@ -45,6 +45,7 @@ interface PixPaymentData {
   ticketUrl?: string;
   paymentId?: string | number;
   amount?: number;
+  chargeType?: "setup" | "monthly";
 }
 
 const OFFER_DETAILS: Record<
@@ -116,6 +117,7 @@ export function MercadoPagoSubscribeButton({
   const [loadingMethod, setLoadingMethod] = useState<"pix" | "card" | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [pixData, setPixData] = useState<PixPaymentData | null>(null);
   const [copied, setCopied] = useState(false);
   const [isApproved, setIsApproved] = useState(false);
@@ -130,6 +132,13 @@ export function MercadoPagoSubscribeButton({
       ? "yearly"
       : "monthly_renewal";
 
+  const expectedChargeType: "setup" | "monthly" =
+    effectiveOfferType === "setup" ||
+    effectiveOfferType === "setup_monthly" ||
+    effectiveOfferType === "semiannual"
+      ? "setup"
+      : "monthly";
+
   const offerInfo = OFFER_DETAILS[effectiveOfferType] || OFFER_DETAILS.monthly_renewal;
   const effectiveAmount = explicitAmount || customAmount || offerInfo.amount;
 
@@ -137,6 +146,9 @@ export function MercadoPagoSubscribeButton({
     try {
       setLoadingMethod(method);
       setErrorMessage(null);
+      setStatusMessage(null);
+      setIsApproved(false);
+      setPixData(null);
 
       const response = await fetch("/api/billing/mp-checkout", {
         method: "POST",
@@ -177,12 +189,20 @@ export function MercadoPagoSubscribeButton({
 
       // Se for pagamento via Pix, abre o modal com QR Code e Copia e Cola
       if (data.qrCode || data.qrCodeBase64) {
+        const resolvedChargeType: "setup" | "monthly" =
+          data.chargeType === "setup" || data.chargeType === "monthly"
+            ? data.chargeType
+            : expectedChargeType;
+
+        setIsApproved(false);
+        setStatusMessage(null);
         setPixData({
           qrCode: data.qrCode,
           qrCodeBase64: data.qrCodeBase64,
           ticketUrl: data.ticketUrl,
-          paymentId: data.paymentId,
+          paymentId: data.paymentId ? String(data.paymentId) : undefined,
           amount: data.amount || effectiveAmount,
+          chargeType: resolvedChargeType,
         });
         setLoadingMethod(null);
         return;
@@ -229,21 +249,28 @@ export function MercadoPagoSubscribeButton({
     }
   };
 
-  // Função manual para verificar status e recarregar
+  // Função manual para verificar EXCLUSIVAMENTE o paymentId atual no Mercado Pago
   const checkPaymentStatus = useCallback(async () => {
-    if (!pixData?.paymentId) {
-      window.location.reload();
+    const currentPaymentId = pixData?.paymentId ? String(pixData.paymentId).trim() : "";
+    if (!currentPaymentId) {
+      setStatusMessage("ID do pagamento não encontrado. Gere um novo QR Code.");
       return;
     }
 
     try {
       setCheckingStatus(true);
+      setStatusMessage(null);
       const res = await fetch(
-        `/api/billing/mp-status?paymentId=${pixData.paymentId}&tenantId=${tenantId}`
+        `/api/billing/mp-status?paymentId=${encodeURIComponent(currentPaymentId)}`,
+        { cache: "no-store" }
       );
       if (res.ok) {
         const json = await res.json();
-        if (json.approved || json.status === "approved") {
+        if (
+          json.approved === true &&
+          json.status === "approved" &&
+          String(json.paymentId) === currentPaymentId
+        ) {
           setIsApproved(true);
           if (onSuccess) onSuccess();
           setTimeout(() => {
@@ -252,31 +279,40 @@ export function MercadoPagoSubscribeButton({
           }, 1500);
           return;
         }
+        setStatusMessage(
+          "Pagamento ainda pendente no Mercado Pago. Assim que o Pix for concluído, a confirmação aparecerá automaticamente."
+        );
+      } else {
+        setStatusMessage("Não foi possível consultar o Mercado Pago agora. Tente novamente em instantes.");
       }
     } catch (err) {
       console.warn("[MercadoPagoSubscribeButton] Erro na verificação manual de status:", err);
+      setStatusMessage("Erro ao consultar o status no Mercado Pago. Tente novamente.");
     } finally {
       setCheckingStatus(false);
     }
+  }, [pixData?.paymentId, onSuccess, router]);
 
-    // Se ainda não aprovado, recarrega para sincronizar
-    router.refresh();
-  }, [pixData?.paymentId, tenantId, onSuccess, router]);
-
-  // Polling automático quando o modal com Pix estiver visível
+  // Polling automático EXCLUSIVAMENTE pelo paymentId da cobrança atual
   useEffect(() => {
-    if (!pixData?.paymentId || isApproved) return;
+    const currentPaymentId = pixData?.paymentId ? String(pixData.paymentId).trim() : "";
+    if (!currentPaymentId || isApproved) return;
 
     let isMounted = true;
     const interval = setInterval(async () => {
       try {
         const res = await fetch(
-          `/api/billing/mp-status?paymentId=${pixData.paymentId}&tenantId=${tenantId}`
+          `/api/billing/mp-status?paymentId=${encodeURIComponent(currentPaymentId)}`,
+          { cache: "no-store" }
         );
         if (!res.ok) return;
         const json = await res.json();
 
-        if (json.approved || json.status === "approved") {
+        if (
+          json.approved === true &&
+          json.status === "approved" &&
+          String(json.paymentId) === currentPaymentId
+        ) {
           if (!isMounted) return;
           setIsApproved(true);
           clearInterval(interval);
@@ -300,7 +336,7 @@ export function MercadoPagoSubscribeButton({
       isMounted = false;
       clearInterval(interval);
     };
-  }, [pixData?.paymentId, tenantId, isApproved, onSuccess, router]);
+  }, [pixData?.paymentId, isApproved, onSuccess, router]);
 
   return (
     <div className={cn("w-full space-y-3", className)}>
@@ -385,6 +421,7 @@ export function MercadoPagoSubscribeButton({
               onClick={() => {
                 setPixData(null);
                 setIsApproved(false);
+                setStatusMessage(null);
               }}
               className="absolute right-4 top-4 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
               title="Fechar"
@@ -401,13 +438,19 @@ export function MercadoPagoSubscribeButton({
                 <div className="space-y-1">
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
                     <Check className="h-3.5 w-3.5 text-emerald-600" />
-                    Setup Concluído com Sucesso
+                    {pixData.chargeType === "setup"
+                      ? "Setup Concluído com Sucesso"
+                      : "Mensalidade Confirmada"}
                   </span>
                   <h3 className="text-xl font-black text-emerald-950 pt-2">
-                    🎉 Pagamento Aprovado com Sucesso!
+                    {pixData.chargeType === "setup"
+                      ? "🎉 Pagamento Aprovado com Sucesso!"
+                      : "🎉 Mensalidade Paga com Sucesso!"}
                   </h3>
                   <p className="text-xs text-emerald-800 max-w-xs mx-auto leading-relaxed">
-                    Identificamos seu pagamento no Mercado Pago. Desbloqueando a vitrine imediatamente...
+                    {pixData.chargeType === "setup"
+                      ? "Identificamos seu pagamento no Mercado Pago. Desbloqueando a vitrine imediatamente..."
+                      : "Identificamos o pagamento da sua mensalidade no Mercado Pago. Renovando sua assinatura imediatamente..."}
                   </p>
                 </div>
                 <div className="pt-2 flex items-center justify-center gap-2 text-xs font-semibold text-emerald-700">
@@ -417,6 +460,11 @@ export function MercadoPagoSubscribeButton({
               </div>
             ) : (
               <>
+                {statusMessage && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+                    {statusMessage}
+                  </div>
+                )}
                 {/* Cabeçalho do Modal */}
                 <div className="text-center space-y-1">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-teal-700 ring-4 ring-teal-50/50">

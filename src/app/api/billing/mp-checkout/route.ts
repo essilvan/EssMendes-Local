@@ -255,9 +255,16 @@ export async function POST(req: Request) {
       }
     }
 
-    // Embutir na external_reference o tenantId, offerType, type, period e dias
+    const isSetupOffer =
+      offerType === "setup" ||
+      offerType === "setup_monthly" ||
+      offerType === "semiannual";
+    const chargeType: "setup" | "monthly" = isSetupOffer ? "setup" : "monthly";
+
+    // Embutir na external_reference o tenantId, charge_type, offerType, type, period e dias
     const externalReference = JSON.stringify({
       tenantId,
+      charge_type: chargeType,
       offerType,
       type: offerType,
       period: isYearly ? "yearly" : "monthly",
@@ -294,6 +301,12 @@ export async function POST(req: Request) {
             email: email || "financeiro@essmendes.com.br",
           },
           external_reference: externalReference,
+          metadata: {
+            tenant_id: tenantId,
+            charge_type: chargeType,
+            offer_type: offerType,
+            period: isYearly ? "yearly" : "monthly",
+          },
           back_urls: {
             success: `${appUrl}/admin/assinatura?status=success`,
             pending: `${appUrl}/admin/assinatura?status=pending`,
@@ -335,6 +348,12 @@ export async function POST(req: Request) {
           },
         },
         external_reference: externalReference,
+        metadata: {
+          tenant_id: tenantId,
+          charge_type: chargeType,
+          offer_type: offerType,
+          period: isYearly ? "yearly" : "monthly",
+        },
         ...(appUrl.startsWith("https://")
           ? { notification_url: `${appUrl}/api/billing/webhook` }
           : {}),
@@ -347,6 +366,7 @@ export async function POST(req: Request) {
       success: true,
       method: "pix",
       paymentId: result.id,
+      chargeType,
       offerType,
       type: offerType,
       period: isYearly ? "yearly" : "monthly",

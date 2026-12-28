@@ -108,19 +108,25 @@ export function PublicInvoiceClient({
     }
   }, [pixData, isPaid, generatePix]);
 
-  // Polling em tempo real a cada 3,5 segundos para confirmação automática de pagamento
+  // Polling em tempo real a cada 3,5 segundos consultando EXCLUSIVAMENTE o paymentId atual
   useEffect(() => {
     if (isPaid || !pixData?.paymentId) return;
 
+    const currentPaymentId = String(pixData.paymentId).trim();
     const interval = setInterval(async () => {
       try {
         const res = await fetch(
-          `/api/billing/mp-status?paymentId=${pixData.paymentId}&tenantId=${tenant.id}`
+          `/api/billing/mp-status?paymentId=${encodeURIComponent(currentPaymentId)}`,
+          { cache: "no-store" }
         );
         if (!res.ok) return;
         const data = await res.json();
 
-        if (data.approved || data.status === "approved" || data.isSetupPaid) {
+        if (
+          data.approved === true &&
+          data.status === "approved" &&
+          String(data.paymentId) === currentPaymentId
+        ) {
           setIsPaid(true);
           clearInterval(interval);
         }
@@ -130,7 +136,7 @@ export function PublicInvoiceClient({
     }, 3500);
 
     return () => clearInterval(interval);
-  }, [isPaid, pixData?.paymentId, tenant.id]);
+  }, [isPaid, pixData?.paymentId]);
 
   // Função para copiar apenas o código Pix Copia e Cola
   const handleCopy = async () => {

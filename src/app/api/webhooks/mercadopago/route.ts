@@ -31,25 +31,30 @@ export async function POST(req: Request) {
       const paymentInstance = new Payment(client);
       const payment = await paymentInstance.get({ id: String(id) });
 
-      if (payment.status === "approved" && payment.external_reference) {
-        let tenantId = "";
-        let offerType: string | null = null;
-        let period: string | null = null;
-        let days = 30;
+      if (payment.status === "approved" && (payment.external_reference || payment.metadata)) {
+        let tenantId = payment.metadata?.tenant_id ? String(payment.metadata.tenant_id) : "";
+        let offerType: string | null = payment.metadata?.offer_type ? String(payment.metadata.offer_type) : null;
+        let metaChargeType: string | null = payment.metadata?.charge_type ? String(payment.metadata.charge_type) : null;
+        let period: string | null = payment.metadata?.period ? String(payment.metadata.period) : null;
+        let days = period === "yearly" ? 365 : 30;
 
-        try {
-          const parsed = JSON.parse(payment.external_reference);
-          if (parsed && typeof parsed === "object" && parsed.tenantId) {
-            tenantId = parsed.tenantId;
-            offerType = parsed.offerType || parsed.type || null;
-            period = parsed.period || null;
-            days = Number(parsed.days) || (period === "yearly" || offerType === "yearly" ? 365 : 30);
-          } else {
-            tenantId = String(payment.external_reference);
+        if (payment.external_reference) {
+          try {
+            const parsed = JSON.parse(payment.external_reference);
+            if (parsed && typeof parsed === "object" && parsed.tenantId) {
+              tenantId = tenantId || parsed.tenantId;
+              offerType = offerType || parsed.offerType || parsed.type || null;
+              metaChargeType = metaChargeType || parsed.charge_type || null;
+              period = period || parsed.period || null;
+              days = Number(parsed.days) || (period === "yearly" || offerType === "yearly" ? 365 : 30);
+            } else if (!tenantId) {
+              tenantId = String(payment.external_reference);
+            }
+          } catch {
+            if (!tenantId) {
+              tenantId = String(payment.external_reference);
+            }
           }
-        } catch {
-          // Se for string simples, usa tenantId direto e 30 dias de vigência
-          tenantId = String(payment.external_reference);
         }
 
         if (tenantId) {
@@ -89,9 +94,11 @@ export async function POST(req: Request) {
           }
 
           const isSetupOffer =
-            offerType === "setup" ||
-            offerType === "setup_monthly" ||
-            offerType === "semiannual";
+            metaChargeType === "setup" ||
+            (!metaChargeType &&
+              (offerType === "setup" ||
+                offerType === "setup_monthly" ||
+                offerType === "semiannual"));
 
           if (isSetupOffer) {
             updatePayload.setup_paid = true;

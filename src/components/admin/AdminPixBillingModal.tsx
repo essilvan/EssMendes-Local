@@ -153,15 +153,21 @@ export function AdminPixBillingModal({
       return;
     }
 
+    const currentPaymentId = String(pixData.paymentId).trim();
     const interval = setInterval(async () => {
       try {
         const res = await fetch(
-          `/api/billing/mp-status?paymentId=${pixData.paymentId}&tenantId=${tenant.id}`
+          `/api/billing/mp-status?paymentId=${encodeURIComponent(currentPaymentId)}`,
+          { cache: "no-store" }
         );
         if (!res.ok) return;
         const data = await res.json();
 
-        if (data.approved || data.status === "approved") {
+        if (
+          data.approved === true &&
+          data.status === "approved" &&
+          String(data.paymentId) === currentPaymentId
+        ) {
           setIsApproved(true);
           clearInterval(interval);
           pollingRef.current = null;
@@ -186,14 +192,20 @@ export function AdminPixBillingModal({
   // Checagem manual
   const handleCheckManual = async () => {
     if (!pixData?.paymentId || !tenant) return;
+    const currentPaymentId = String(pixData.paymentId).trim();
     try {
       setIsCheckingManual(true);
       const res = await fetch(
-        `/api/billing/mp-status?paymentId=${pixData.paymentId}&tenantId=${tenant.id}`
+        `/api/billing/mp-status?paymentId=${encodeURIComponent(currentPaymentId)}`,
+        { cache: "no-store" }
       );
       if (res.ok) {
         const data = await res.json();
-        if (data.approved || data.status === "approved") {
+        if (
+          data.approved === true &&
+          data.status === "approved" &&
+          String(data.paymentId) === currentPaymentId
+        ) {
           setIsApproved(true);
           if (onPaymentApproved) {
             onPaymentApproved(tenant.id);
