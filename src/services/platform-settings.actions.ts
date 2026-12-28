@@ -16,16 +16,20 @@ const updatePlatformPixSettingsSchema = z.object({
   pixAgencyHolder: z.string().trim().min(2, "O Nome do Titular deve ter pelo menos 2 caracteres."),
 });
 
+const planTierSchema = z.enum(["essencial", "profissional", "completo"]).optional();
+
 const updateTenantPricingSchema = z.object({
   tenantId: z.string().uuid("ID do estabelecimento inválido."),
   setupFeeAmount: z.coerce.number().min(0, "A taxa de setup deve ser maior ou igual a zero."),
   monthlyFeeAmount: z.coerce.number().min(0, "A mensalidade recorrente deve ser maior ou igual a zero."),
+  planTier: planTierSchema,
 });
 
 const confirmTenantSetupPaymentSchema = z.object({
   tenantId: z.string().uuid("ID do estabelecimento inválido."),
   setupFeeAmount: z.coerce.number().min(0, "O valor de setup deve ser maior ou igual a zero.").optional(),
   monthlyFeeAmount: z.coerce.number().min(0, "A mensalidade deve ser maior ou igual a zero.").optional(),
+  planTier: planTierSchema,
   firstBillingDays: z.coerce
     .number()
     .min(1, "O prazo para a primeira mensalidade deve ser de no mínimo 1 dia.")
@@ -251,9 +255,15 @@ export async function updateTenantPricingAction(input: {
   tenantId: string;
   setupFeeAmount: number;
   monthlyFeeAmount: number;
+  planTier?: "essencial" | "profissional" | "completo";
 }): Promise<{
   success: boolean;
-  data?: { tenantId: string; setupFeeAmount: number; monthlyFeeAmount: number };
+  data?: {
+    tenantId: string;
+    setupFeeAmount: number;
+    monthlyFeeAmount: number;
+    planTier?: "essencial" | "profissional" | "completo";
+  };
   error?: string;
 }> {
   try {
@@ -270,17 +280,22 @@ export async function updateTenantPricingAction(input: {
       };
     }
 
-    const { tenantId, setupFeeAmount, monthlyFeeAmount } = validation.data;
+    const { tenantId, setupFeeAmount, monthlyFeeAmount, planTier } = validation.data;
     const supabaseAdmin = getSupabaseAdmin();
     const now = new Date().toISOString();
 
+    const updatePayload: Record<string, any> = {
+      setup_fee_amount: setupFeeAmount,
+      monthly_fee_amount: monthlyFeeAmount,
+      updated_at: now,
+    };
+    if (planTier) {
+      updatePayload.plan_tier = planTier;
+    }
+
     const { error: updateError } = await supabaseAdmin
       .from("tenants")
-      .update({
-        setup_fee_amount: setupFeeAmount,
-        monthly_fee_amount: monthlyFeeAmount,
-        updated_at: now,
-      })
+      .update(updatePayload)
       .eq("id", tenantId);
 
     if (updateError) {
@@ -301,6 +316,7 @@ export async function updateTenantPricingAction(input: {
         tenantId,
         setupFeeAmount,
         monthlyFeeAmount,
+        planTier,
       },
     };
   } catch (err: any) {
@@ -327,6 +343,7 @@ export async function confirmTenantSetupPaymentAction(input: {
   tenantId: string;
   setupFeeAmount?: number;
   monthlyFeeAmount?: number;
+  planTier?: "essencial" | "profissional" | "completo";
   firstBillingDays?: number;
 }): Promise<{
   success: boolean;
@@ -334,6 +351,7 @@ export async function confirmTenantSetupPaymentAction(input: {
     tenantId: string;
     setupFeeAmount?: number;
     monthlyFeeAmount?: number;
+    planTier?: "essencial" | "profissional" | "completo";
     subscriptionExpiresAt: string;
     setupPaidAt: string;
   };
@@ -353,7 +371,7 @@ export async function confirmTenantSetupPaymentAction(input: {
       };
     }
 
-    const { tenantId, setupFeeAmount, monthlyFeeAmount, firstBillingDays } = validation.data;
+    const { tenantId, setupFeeAmount, monthlyFeeAmount, planTier, firstBillingDays } = validation.data;
     const supabaseAdmin = getSupabaseAdmin();
 
     const now = new Date();
@@ -379,6 +397,10 @@ export async function confirmTenantSetupPaymentAction(input: {
 
     if (monthlyFeeAmount !== undefined && monthlyFeeAmount !== null) {
       updatePayload.monthly_fee_amount = monthlyFeeAmount;
+    }
+
+    if (planTier) {
+      updatePayload.plan_tier = planTier;
     }
 
     const { error: updateError } = await supabaseAdmin
@@ -421,6 +443,7 @@ export async function confirmTenantSetupPaymentAction(input: {
 const confirmTenantMonthlyPaymentSchema = z.object({
   tenantId: z.string().uuid("ID de estabelecimento inválido."),
   monthlyFeeAmount: z.coerce.number().min(0, "O valor da mensalidade não pode ser negativo.").optional(),
+  planTier: planTierSchema,
   billingDays: z.coerce.number().int().min(1).max(365).default(30),
 });
 
@@ -431,12 +454,14 @@ const confirmTenantMonthlyPaymentSchema = z.object({
 export async function confirmTenantMonthlyPaymentAction(input: {
   tenantId: string;
   monthlyFeeAmount?: number;
+  planTier?: "essencial" | "profissional" | "completo";
   billingDays?: number;
 }): Promise<{
   success: boolean;
   data?: {
     tenantId: string;
     monthlyFeeAmount?: number;
+    planTier?: "essencial" | "profissional" | "completo";
     lastMonthlyPaymentAt: string;
     subscriptionExpiresAt: string;
   };
@@ -456,7 +481,7 @@ export async function confirmTenantMonthlyPaymentAction(input: {
       };
     }
 
-    const { tenantId, monthlyFeeAmount, billingDays } = validation.data;
+    const { tenantId, monthlyFeeAmount, planTier, billingDays } = validation.data;
     const supabaseAdmin = getSupabaseAdmin();
 
     // Consulta vencimento atual para avançar a partir dele (se ainda vigente) ou a partir de hoje
@@ -492,6 +517,10 @@ export async function confirmTenantMonthlyPaymentAction(input: {
 
     if (monthlyFeeAmount !== undefined && monthlyFeeAmount !== null) {
       updatePayload.monthly_fee_amount = monthlyFeeAmount;
+    }
+
+    if (planTier) {
+      updatePayload.plan_tier = planTier;
     }
 
     let { error: updateError } = await supabaseAdmin

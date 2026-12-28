@@ -8,6 +8,12 @@ import {
   confirmTenantMonthlyPaymentAction,
 } from "@/services/platform-settings.actions";
 import {
+  PLAN_TIERS,
+  PLAN_TIER_LIST,
+  normalizePlanTier,
+  type PlanTier,
+} from "@/utils/plan-tiers";
+import {
   Wrench,
   X,
   Loader2,
@@ -23,6 +29,7 @@ import {
   MessageCircle,
   Mail,
   RefreshCw,
+  Layers,
 } from "lucide-react";
 
 interface TenantSetupModalProps {
@@ -34,7 +41,8 @@ interface TenantSetupModalProps {
     updatedSetupFee: number,
     updatedMonthlyFee: number,
     isPaid: boolean,
-    expiresAt?: string
+    expiresAt?: string,
+    updatedPlanTier?: PlanTier
   ) => void;
 }
 
@@ -63,6 +71,7 @@ export function TenantSetupModal({
 }: TenantSetupModalProps) {
   const [setupFee, setSetupFee] = useState<number>(197);
   const [monthlyFee, setMonthlyFee] = useState<number>(97);
+  const [planTier, setPlanTier] = useState<PlanTier>("essencial");
   const [firstBillingDays, setFirstBillingDays] = useState<number>(30);
   const [clientEmail, setClientEmail] = useState<string>("");
 
@@ -94,6 +103,7 @@ export function TenantSetupModal({
           ? Number(tenant.monthly_fee_amount)
           : 97
       );
+      setPlanTier(normalizePlanTier(tenant.plan_tier, tenant.monthly_fee_amount));
       setFirstBillingDays(30);
       setClientEmail(tenant.contact_email || "");
       setMonthlyPix(null);
@@ -195,19 +205,21 @@ export function TenantSetupModal({
         tenantId: tenant.id,
         setupFeeAmount: numSetup,
         monthlyFeeAmount: numMonthly,
+        planTier,
         firstBillingDays,
       });
 
       if (res.success && res.data) {
         setSuccessMessage(
-          `Setup Concluído com Sucesso (R$ ${numSetup.toFixed(2).replace(".", ",")})! Mensalidade de R$ ${numMonthly.toFixed(2).replace(".", ",")}/mês agendada para ${firstBillingDays} dias.`
+          `Setup Concluído com Sucesso (R$ ${numSetup.toFixed(2).replace(".", ",")})! Plano ${PLAN_TIERS[planTier].name} (R$ ${numMonthly.toFixed(2).replace(".", ",")}/mês) agendado para ${firstBillingDays} dias.`
         );
         onSuccess?.(
           tenant.id,
           numSetup,
           numMonthly,
           true,
-          res.data.subscriptionExpiresAt
+          res.data.subscriptionExpiresAt,
+          planTier
         );
         setTimeout(() => {
           onClose();
@@ -240,6 +252,7 @@ export function TenantSetupModal({
       const res = await confirmTenantMonthlyPaymentAction({
         tenantId: tenant.id,
         monthlyFeeAmount: numMonthly,
+        planTier,
         billingDays: firstBillingDays,
       });
 
@@ -255,7 +268,8 @@ export function TenantSetupModal({
           numSetup,
           numMonthly,
           isAlreadyPaid,
-          res.data.subscriptionExpiresAt
+          res.data.subscriptionExpiresAt,
+          planTier
         );
         setTimeout(() => {
           onClose();
@@ -415,13 +429,14 @@ export function TenantSetupModal({
         tenantId: tenant.id,
         setupFeeAmount: numSetup,
         monthlyFeeAmount: numMonthly,
+        planTier,
       });
 
       if (res.success) {
         setSuccessMessage(
-          `Valores atualizados: Setup R$ ${numSetup.toFixed(2).replace(".", ",")} e Mensalidade R$ ${numMonthly.toFixed(2).replace(".", ",")}/mês!`
+          `Plano ${PLAN_TIERS[planTier].name} atualizado: Setup R$ ${numSetup.toFixed(2).replace(".", ",")} e Mensalidade R$ ${numMonthly.toFixed(2).replace(".", ",")}/mês!`
         );
-        onSuccess?.(tenant.id, numSetup, numMonthly, isAlreadyPaid);
+        onSuccess?.(tenant.id, numSetup, numMonthly, isAlreadyPaid, undefined, planTier);
         setTimeout(() => {
           onClose();
         }, 1500);
@@ -703,6 +718,34 @@ export function TenantSetupModal({
 
         {/* Formulário de Configuração */}
         <form onSubmit={handleConfirmSetupPayment} className="space-y-4">
+          {/* Seletor de Plano Contratado */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <Layers className="h-3.5 w-3.5 text-teal-600" />
+              <span>Plano Contratado:</span>
+            </label>
+            <select
+              value={planTier}
+              onChange={(e) => {
+                const nextTier = e.target.value as PlanTier;
+                setPlanTier(nextTier);
+                setMonthlyFee(PLAN_TIERS[nextTier].defaultMonthlyPrice);
+              }}
+              disabled={anyBusy}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-900 shadow-2xs focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 cursor-pointer"
+            >
+              {PLAN_TIER_LIST.map((plan) => (
+                <option key={plan.id} value={plan.id}>
+                  {plan.name} (R$ {plan.defaultMonthlyPrice}/mês)
+                  {plan.recommended ? " ★ Recomendado" : ""} — Posts Google: {plan.postsLabel}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-400">
+              Ao selecionar o plano, o valor da mensalidade é preenchido automaticamente (você ainda pode editar manualmente abaixo).
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* 1. Taxa de Setup (R$) */}
             <div className="space-y-1.5">

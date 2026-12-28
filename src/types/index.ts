@@ -33,6 +33,7 @@ export interface SuperAdminTenantItem {
   setup_fee_amount?: number | null;
   setup_paid_at?: string | null;
   monthly_fee_amount?: number | null;
+  plan_tier?: string | null;
   subscription_status?: string | null;
   next_billing_date?: string | null;
   subscription_expires_at?: string | null;

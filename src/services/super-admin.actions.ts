@@ -189,6 +189,7 @@ export async function getAllTenantsForSuperAdminAction(): Promise<{
           (t as any).monthly_fee_amount !== null && (t as any).monthly_fee_amount !== undefined
             ? Number((t as any).monthly_fee_amount)
             : 97,
+        plan_tier: (t as any).plan_tier || null,
         subscription_status: (t as any).subscription_status || "trialing",
         subscription_expires_at: (t as any).subscription_expires_at || (t as any).current_period_end || null,
         created_at: t.created_at,

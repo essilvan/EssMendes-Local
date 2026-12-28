@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -50,12 +50,18 @@ import {
   Wrench,
   Clock,
   Pencil,
+  MoreVertical,
 } from "lucide-react";
 import {
   extractTenantNiche,
   getTenantPublicUrl,
   getTenantDisplayDomain,
 } from "@/utils/tenant-url";
+import {
+  PLAN_TIERS,
+  normalizePlanTier,
+  type PlanTier,
+} from "@/utils/plan-tiers";
 
 interface SuperAdminDashboardProps {
   initialTenants: SuperAdminTenantItem[];
@@ -75,6 +81,24 @@ export function SuperAdminDashboard({
   const router = useRouter();
   const [tenants, setTenants] = useState<SuperAdminTenantItem[]>(initialTenants);
   const [searchTerm, setSearchTerm] = useState("");
+  const [quickFilter, setQuickFilter] = useState<
+    "all" | "completo" | "profissional" | "essencial" | "setup_pending"
+  >("all");
+  const [openMenuTenantId, setOpenMenuTenantId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuTenantId) return;
+    const handleOutside = () => setOpenMenuTenantId(null);
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuTenantId(null);
+    };
+    window.addEventListener("click", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      window.removeEventListener("click", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [openMenuTenantId]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [isAdminUsersModalOpen, setIsAdminUsersModalOpen] = useState(false);
@@ -189,7 +213,8 @@ export function SuperAdminDashboard({
     updatedSetupFee: number,
     updatedMonthlyFee: number,
     isPaid: boolean,
-    expiresAt?: string
+    expiresAt?: string,
+    updatedPlanTier?: PlanTier
   ) => {
     setTenants((prev) =>
       prev.map((t) =>
@@ -198,6 +223,7 @@ export function SuperAdminDashboard({
               ...t,
               setup_fee_amount: updatedSetupFee,
               monthly_fee_amount: updatedMonthlyFee,
+              plan_tier: updatedPlanTier || t.plan_tier,
               setup_fee_paid: isPaid,
               subscription_status: isPaid ? "active" : t.subscription_status,
               subscription_expires_at: expiresAt || t.subscription_expires_at,
@@ -306,13 +332,27 @@ export function SuperAdminDashboard({
 
   const activeTenant = tenants.find((t) => t.id === activeTenantId);
 
+  const planCounts = tenants.reduce(
+    (acc, t) => {
+      const tier = normalizePlanTier(t.plan_tier, t.monthly_fee_amount);
+      acc[tier]++;
+      if (!t.setup_fee_paid) acc.setup_pending++;
+      return acc;
+    },
+    { completo: 0, profissional: 0, essencial: 0, setup_pending: 0 }
+  );
+
   const filteredTenants = tenants.filter((t) => {
     const term = searchTerm.toLowerCase();
-    return (
+    const matchesSearch =
       t.name.toLowerCase().includes(term) ||
       t.slug.toLowerCase().includes(term) ||
-      (t.city && t.city.toLowerCase().includes(term))
-    );
+      (t.city && t.city.toLowerCase().includes(term));
+
+    if (!matchesSearch) return false;
+    if (quickFilter === "all") return true;
+    if (quickFilter === "setup_pending") return !t.setup_fee_paid;
+    return normalizePlanTier(t.plan_tier, t.monthly_fee_amount) === quickFilter;
   });
 
   const handleGerenciarEmpresa = (
@@ -518,16 +558,55 @@ export function SuperAdminDashboard({
         </span>
       </div>
 
+      {/* Filtros Rápidos por Plano & Setup */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: "all" as const, label: `Todos (${tenants.length})` },
+          {
+            id: "completo" as const,
+            label: `🔥 1 post/semana — Completo (${planCounts.completo})`,
+          },
+          {
+            id: "profissional" as const,
+            label: `📅 2 posts/mês — Profissional (${planCounts.profissional})`,
+          },
+          {
+            id: "essencial" as const,
+            label: `Sem posts — Essencial (${planCounts.essencial})`,
+          },
+          {
+            id: "setup_pending" as const,
+            label: `Setup Pendente (${planCounts.setup_pending})`,
+          },
+        ].map((pill) => {
+          const isActive = quickFilter === pill.id;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setQuickFilter(pill.id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                isActive
+                  ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* 3. Tabela / Grid de Estabelecimentos */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider">
               <tr>
                 <th scope="col" className="px-5 py-3.5">Logo / Nome da Empresa e Cidade</th>
                 <th scope="col" className="px-5 py-3.5">Slug Público</th>
+                <th scope="col" className="px-5 py-3.5">Plano &amp; Posts</th>
                 <th scope="col" className="px-5 py-3.5">Nota do Google</th>
-                <th scope="col" className="px-5 py-3.5">Total de Produtos</th>
                 <th scope="col" className="px-5 py-3.5 text-right">Ação Master</th>
               </tr>
             </thead>
@@ -538,7 +617,7 @@ export function SuperAdminDashboard({
                     <Store className="mx-auto h-8 w-8 text-slate-300 mb-2" />
                     <p className="font-semibold text-slate-700">Nenhum estabelecimento localizado.</p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Utilize o botão acima para cadastrar via link do Google Maps.
+                      Ajuste o filtro acima ou utilize o botão para cadastrar via link do Google Maps.
                     </p>
                   </td>
                 </tr>
@@ -547,6 +626,13 @@ export function SuperAdminDashboard({
                   const isCurrent = activeTenantId === t.id;
                   const isRowSelecting = isSelecting && selectedTenantId === t.id;
                   const adminUrl = `/admin?tenantId=${t.id}`;
+                  const tierKey = normalizePlanTier(t.plan_tier, t.monthly_fee_amount);
+                  const planConfig = PLAN_TIERS[tierKey];
+                  const displayMonthlyPrice =
+                    t.monthly_fee_amount !== null && t.monthly_fee_amount !== undefined
+                      ? Number(t.monthly_fee_amount)
+                      : planConfig.defaultMonthlyPrice;
+                  const isMenuOpen = openMenuTenantId === t.id;
 
                   return (
                     <tr
@@ -580,12 +666,12 @@ export function SuperAdminDashboard({
                               {t.setup_fee_paid ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                                   <Check className="h-3 w-3 text-emerald-600" />
-                                  Setup Quitado (R$ {Number(t.setup_fee_amount || 197).toFixed(0)}) • R$ {Number(t.monthly_fee_amount || 97).toFixed(0)}/mês
+                                  Setup Quitado
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-900">
                                   <Clock className="h-3 w-3 text-amber-700" />
-                                  Setup Pendente (R$ {Number(t.setup_fee_amount || 197).toFixed(0)}) • R$ {Number(t.monthly_fee_amount || 97).toFixed(0)}/mês
+                                  Setup Pendente
                                 </span>
                               )}
                             </div>
@@ -646,13 +732,29 @@ export function SuperAdminDashboard({
                         </div>
                       </td>
 
-                      {/* Badge com Nota do Google (ex: ⭐ 5.0 (12 reviews)) */}
+                      {/* PLANO & POSTS */}
+                      <td className="px-5 py-4">
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${planConfig.planBadgeClass}`}
+                          >
+                            {planConfig.name} · R$ {displayMonthlyPrice.toFixed(0)}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${planConfig.postsBadgeClass}`}
+                          >
+                            {planConfig.shortPostsBadge}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Badge com Nota do Google */}
                       <td className="px-5 py-4">
                         {t.google_rating !== null && t.google_rating !== undefined ? (
                           <div className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900 shadow-2xs">
                             <span>⭐ {Number(t.google_rating).toFixed(1)}</span>
                             <span className="font-normal text-amber-700 text-[11px]">
-                              ({t.google_reviews_count || 0} reviews)
+                              ({t.google_reviews_count || 0})
                             </span>
                           </div>
                         ) : (
@@ -662,170 +764,180 @@ export function SuperAdminDashboard({
                         )}
                       </td>
 
-                      {/* Total de Produtos cadastrados */}
-                      <td className="px-5 py-4">
-                        <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-slate-700 font-semibold">
-                          <ShoppingBag className="h-3.5 w-3.5 text-slate-500" />
-                          <span>
-                            {t.total_products} {t.total_products === 1 ? "produto" : "produtos"}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Botão de Destaque: "🏢 Gerenciar" & Ações */}
+                      {/* AÇÃO MASTER: 2 linhas compactas sem ícones duplicados */}
                       <td className="px-5 py-4 text-right">
                         <div className="flex flex-col items-end gap-1.5">
-                          <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                            {/* Botão Cobrar Setup via Pix (Mercado Pago Instantâneo + WhatsApp) */}
-                            {!t.setup_fee_paid ? (
-                              <button
-                                type="button"
-                                onClick={() => setBillingModalTenant(t)}
-                                title="⚡ Gerar Cobrança Pix de Setup no Mercado Pago e Enviar no WhatsApp"
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500 bg-emerald-600 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-emerald-700 transition shadow-xs cursor-pointer animate-pulse hover:animate-none"
-                              >
-                                <Zap className="h-3.5 w-3.5 fill-white" />
-                                <span>⚡ Cobrar Setup via Pix (R$ {Number(t.setup_fee_amount || 197).toFixed(0)})</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setBillingModalTenant(t)}
-                                title="⚡ Visualizar ou Reenviar Pix de Setup (Já Quitado)"
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition shadow-2xs cursor-pointer"
-                              >
-                                <Check className="h-3 w-3 text-emerald-600" />
-                                <span>Pix Setup</span>
-                              </button>
-                            )}
-
-                            {/* Botão Gerenciar Setup Customizado / Mensalidade e Confirmar Pagamento Pix */}
-                            <button
-                              type="button"
-                              onClick={() => setSetupModalTenant(t)}
-                              title="⚙️ Configurar Taxa de Setup, Mensalidade Recorrente e Confirmar Recebimento (Pix Manual)"
-                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition shadow-2xs cursor-pointer ${
-                                t.setup_fee_paid
-                                  ? "border border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
-                                  : "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                              }`}
-                            >
-                              <Wrench className="h-3.5 w-3.5 text-teal-700" />
-                              <span>⚙️ Setup & Mensalidade (R$ {Number(t.setup_fee_amount || 197).toFixed(0)} / R$ {Number(t.monthly_fee_amount || 97).toFixed(0)})</span>
-                            </button>
-
-                            {/* Botão Gerar Acesso do Lojista */}
-                            <button
-                              type="button"
-                              onClick={() => setAccessModalTenant(t)}
-                              title="🔑 Gerar ou Redefinir Credenciais de Acesso do Lojista"
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 hover:border-amber-400 transition shadow-2xs cursor-pointer"
-                            >
-                              <Key className="h-3.5 w-3.5 text-amber-700" />
-                              <span>🔑 Gerar Acesso</span>
-                            </button>
-
-                            {/* Botão Privilégios & Permissões */}
-                            <button
-                              type="button"
-                              onClick={() => setPermissionsModalTenant(t)}
-                              title="🛡️ Gerenciar Permissões e Menus deste Estabelecimento"
-                              className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-900 hover:bg-purple-100 hover:border-purple-300 transition shadow-2xs cursor-pointer"
-                            >
-                              <Shield className="h-3.5 w-3.5 text-purple-700" />
-                              <span>🛡️ Permissões</span>
-                            </button>
-
-                            {/* Botão Ressincronizar Horários Google Places */}
-                            <button
-                              type="button"
-                              onClick={(e) => handleSyncGoogleHours(t.id, t.google_place_id, e)}
-                              disabled={syncingTenantId === t.id}
-                              title="🔄 Sincronizar Horários Oficiais do Google Places"
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition shadow-2xs disabled:opacity-50"
-                            >
-                              {syncingTenantId === t.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700" />
-                              ) : (
-                                <RefreshCw className="h-3.5 w-3.5 text-amber-700" />
-                              )}
-                              <span>🔄 Atualizar Google</span>
-                            </button>
-
+                          {/* Linha 1: Ações principais */}
+                          <div className="inline-flex items-center gap-1.5 justify-end">
                             <Link
                               href={adminUrl}
                               onClick={(e) => {
                                 e.preventDefault();
                                 handleGerenciarEmpresa(t.id, adminUrl);
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-800 disabled:opacity-50 transition hover:scale-102"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-teal-800 transition"
                             >
                               {isRowSelecting ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               ) : (
                                 <Building2 className="h-3.5 w-3.5" />
                               )}
-                              <span>🏢 Gerenciar</span>
+                              <span>Gerenciar</span>
                             </Link>
 
-                            {/* Acesso rápido específico solicitado */}
-                            <Link
-                              href={`/admin/produtos?tenantId=${t.id}`}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleGerenciarEmpresa(t.id, `/admin/produtos?tenantId=${t.id}`);
-                              }}
-                              title="Editar Produtos da Empresa"
-                              className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
-                            >
-                              <ShoppingBag className="h-3.5 w-3.5" />
-                            </Link>
-                            <Link
-                              href={`/admin/avaliacoes?tenantId=${t.id}`}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleGerenciarEmpresa(t.id, `/admin/avaliacoes?tenantId=${t.id}`);
-                              }}
-                              title="Gerenciar Reviews Google & IA"
-                              className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
-                            >
-                              <Star className="h-3.5 w-3.5" />
-                            </Link>
-                            <Link
-                              href={`/admin/posts?tenantId=${t.id}`}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleGerenciarEmpresa(t.id, `/admin/posts?tenantId=${t.id}`);
-                              }}
-                              title="Gerar Posts de IA & SEO"
-                              className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
-                            >
-                              <FileText className="h-3.5 w-3.5" />
-                            </Link>
-
-                            {/* Botão Excluir Estabelecimento */}
                             <button
                               type="button"
-                              onClick={() => setDeleteModalTenant(t)}
-                              title="🗑️ Excluir permanentemente este estabelecimento"
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-900 hover:text-white hover:border-rose-900 transition shadow-2xs cursor-pointer"
+                              onClick={() => setSetupModalTenant(t)}
+                              title="Configurar Plano, Setup, Mensalidade e Confirmar Pagamento"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>🗑️ Excluir</span>
+                              <Wrench className="h-3.5 w-3.5 text-teal-700" />
+                              <span>Setup &amp; Plano</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setBillingModalTenant(t)}
+                              title="Gerar Cobrança Pix no Mercado Pago e Enviar no WhatsApp"
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition shadow-2xs cursor-pointer ${
+                                !t.setup_fee_paid
+                                  ? "border border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-700"
+                                  : "border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                              }`}
+                            >
+                              <Zap className="h-3.5 w-3.5" />
+                              <span>Cobrar Pix</span>
                             </button>
                           </div>
 
-                          {syncStatusMsg?.id === t.id && (
-                            <span
-                              className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
-                                syncStatusMsg.isError
-                                   ? "bg-rose-50 text-rose-700 border border-rose-200"
-                                   : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              }`}
+                          {/* Linha 2: Menu secundário dropdown */}
+                          <div className="relative inline-flex items-center gap-2">
+                            {syncStatusMsg?.id === t.id && (
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                  syncStatusMsg.isError
+                                    ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                    : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                }`}
+                              >
+                                {syncStatusMsg.text}
+                              </span>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenMenuTenantId((curr) =>
+                                  curr === t.id ? null : t.id
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition cursor-pointer"
                             >
-                              {syncStatusMsg.text}
-                            </span>
-                          )}
+                              <MoreVertical className="h-3.5 w-3.5" />
+                              <span>Mais ações</span>
+                            </button>
+
+                            {isMenuOpen && (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="absolute right-0 top-full mt-1.5 z-40 w-48 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl text-left"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuTenantId(null);
+                                    setAccessModalTenant(t);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  <Key className="h-3.5 w-3.5 text-amber-600" />
+                                  <span>Gerar Acesso</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuTenantId(null);
+                                    setPermissionsModalTenant(t);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  <Shield className="h-3.5 w-3.5 text-purple-600" />
+                                  <span>Permissões</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={syncingTenantId === t.id}
+                                  onClick={(e) => {
+                                    setOpenMenuTenantId(null);
+                                    handleSyncGoogleHours(t.id, t.google_place_id, e);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                                >
+                                  {syncingTenantId === t.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-600" />
+                                  ) : (
+                                    <RefreshCw className="h-3.5 w-3.5 text-teal-600" />
+                                  )}
+                                  <span>Atualizar Google</span>
+                                </button>
+
+                                <div className="my-1 border-t border-slate-100" />
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuTenantId(null);
+                                    handleGerenciarEmpresa(t.id, `/admin/posts?tenantId=${t.id}`);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  <FileText className="h-3.5 w-3.5 text-slate-400" />
+                                  <span>Posts SEO &amp; IA</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuTenantId(null);
+                                    handleGerenciarEmpresa(t.id, `/admin/avaliacoes?tenantId=${t.id}`);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  <Star className="h-3.5 w-3.5 text-slate-400" />
+                                  <span>Avaliações Google</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuTenantId(null);
+                                    handleGerenciarEmpresa(t.id, `/admin/produtos?tenantId=${t.id}`);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  <ShoppingBag className="h-3.5 w-3.5 text-slate-400" />
+                                  <span>Produtos ({t.total_products})</span>
+                                </button>
+
+                                <div className="my-1 border-t border-slate-100" />
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuTenantId(null);
+                                    setDeleteModalTenant(t);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                                  <span>Excluir</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>
