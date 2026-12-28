@@ -628,7 +628,7 @@ export function ServiceOrdersClient({
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-3 text-xs sm:text-sm font-extrabold text-white shadow-md shadow-blue-600/20 transition active:scale-95 cursor-pointer shrink-0"
         >
           <Plus className="h-4 w-4" />
-          <span>+ Registrar OS</span>
+          <span>Registrar OS</span>
         </button>
       </div>
 

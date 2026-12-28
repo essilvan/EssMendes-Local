@@ -44,7 +44,14 @@ export const PLAN_TIERS: Record<PlanTier, PlanTierConfig> = {
       },
       { status: "included", text: "Gestão e atualização do Google" },
       { status: "excluded", text: "Postagens no Google (não incluso)" },
-      { status: "excluded", text: "Solicitação de avaliações via OS (não incluso)" },
+      {
+        status: "excluded",
+        text: "Solicitação de avaliações via OS (não incluso)",
+      },
+      {
+        status: "excluded",
+        text: "Histórico de OS & Lembretes de Revisão (não incluso)",
+      },
       { status: "excluded", text: "Responder às avaliações (não incluso)" },
       {
         status: "included",
@@ -76,7 +83,11 @@ export const PLAN_TIERS: Record<PlanTier, PlanTierConfig> = {
       { status: "included", text: "Postagens no Google:", emphasis: "2 por mês" },
       {
         status: "included",
-        text: "Solicitação de avaliações via OS (envio p/ clientes da OS)",
+        text: "Solicitação de avaliações via OS (WhatsApp em 1 clique)",
+      },
+      {
+        status: "included",
+        text: "Histórico de OS & Lembretes de Revisão (troca de óleo, correia dentada e cálculo automático por KM/data)",
       },
       { status: "included", text: "Responder às avaliações" },
       {
@@ -111,7 +122,11 @@ export const PLAN_TIERS: Record<PlanTier, PlanTierConfig> = {
       },
       {
         status: "included",
-        text: "Solicitação de avaliações via OS (envio p/ clientes da OS)",
+        text: "Solicitação de avaliações via OS (WhatsApp em 1 clique)",
+      },
+      {
+        status: "included",
+        text: "Histórico de OS & Lembretes de Revisão (troca de óleo, correia dentada e cálculo automático por KM/data)",
       },
       { status: "included", text: "Responder às avaliações" },
       {
