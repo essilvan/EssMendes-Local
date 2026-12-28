@@ -46,6 +46,33 @@ const OFFERS_MAP: Record<OfferType, OfferConfig> = {
   },
 };
 
+const SUPER_ADMIN_BLOCKED_PAYER_EMAILS = new Set([
+  "essmendestecnologia@gmail.com",
+  "essilvanmendes@gmail.com",
+  "admin@essmendes.com",
+  "superadmin@essmendes.com",
+  "contato@essmendes.com.br",
+  "financeiro@essmendes.com.br",
+]);
+
+function isValidClientEmail(raw?: string | null): boolean {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return false;
+  if (SUPER_ADMIN_BLOCKED_PAYER_EMAILS.has(clean)) return false;
+  return true;
+}
+
+function buildNeutralPayerEmail(tenantSlug?: string | null, tenantId?: string | null): string {
+  const safeSlug = String(tenantSlug || tenantId || "cliente")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  return `pagamentos+${safeSlug || "cliente"}@clientes.oficinatec.com.br`;
+}
+
 export async function POST(req: Request) {
   try {
     const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
@@ -68,31 +95,39 @@ export async function POST(req: Request) {
 
     let tenantId = body.tenantId;
     let tenantName = body.tenantName;
-    let email = body.email || body.payerEmail;
+    let tenantSlug = body.tenantSlug || "";
+    let email = body.clientEmail || body.payerEmail || body.email || "";
     let payerCpf = body.payerCpf || body.cpf || body.cnpj || body.identification;
     let payerName = body.payerName || body.name || body.fullName;
     const method = body.method || "pix";
 
     // Se estiver autenticado, complementa com os dados da sessão do tenant
+    // IMPORTANTE: Nunca usar o e-mail do Super Admin logado como payer.email no Mercado Pago
     const { data: authContext } = await getAuthenticatedTenant();
     if (authContext?.tenant) {
       if (authContext.isSuperAdmin && body.tenantId) {
-        // Super Admin operando em favor de um estabelecimento específico
         tenantId = body.tenantId;
         tenantName = body.tenantName || tenantName;
       } else {
         tenantId = authContext.tenantId || tenantId;
         tenantName = tenantName || authContext.tenant.name;
-        email = email || authContext.user.email;
+        tenantSlug = tenantSlug || authContext.tenant.slug || "";
+        if (!isValidClientEmail(email) && !authContext.isSuperAdmin && isValidClientEmail(authContext.user.email)) {
+          email = authContext.user.email;
+        }
         payerName =
           payerName ||
-          (authContext.user.user_metadata?.full_name as string) ||
-          (authContext.user.user_metadata?.name as string) ||
+          (!authContext.isSuperAdmin
+            ? (authContext.user.user_metadata?.full_name as string) ||
+              (authContext.user.user_metadata?.name as string)
+            : "") ||
           authContext.tenant.name;
         payerCpf =
           payerCpf ||
-          (authContext.user.user_metadata?.cpf as string) ||
-          (authContext.user.user_metadata?.cnpj as string) ||
+          (!authContext.isSuperAdmin
+            ? (authContext.user.user_metadata?.cpf as string) ||
+              (authContext.user.user_metadata?.cnpj as string)
+            : "") ||
           (authContext.tenant as any)?.document;
       }
     }
@@ -103,6 +138,37 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    // Busca dados oficiais do estabelecimento (contact_email, slug, nome) para garantir que payer.email seja do cliente
+    try {
+      const supabaseKey =
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+      const supabaseAdmin = createAdminClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        supabaseKey
+      );
+      const { data: tenantInfo } = await supabaseAdmin
+        .from("tenants")
+        .select("name, slug, contact_email")
+        .eq("id", tenantId)
+        .maybeSingle();
+
+      if (tenantInfo) {
+        if (!tenantName && tenantInfo.name) tenantName = tenantInfo.name;
+        if (!tenantSlug && tenantInfo.slug) tenantSlug = tenantInfo.slug;
+        if (!isValidClientEmail(email) && isValidClientEmail(tenantInfo.contact_email)) {
+          email = tenantInfo.contact_email;
+        }
+      }
+    } catch (err) {
+      console.warn("[MP-Checkout] Aviso ao consultar dados do tenant para payer.email:", err);
+    }
+
+    // Se ainda não houver e-mail válido do cliente (ou se for e-mail do Super Admin), usa fallback neutro
+    const resolvedPayerEmail = isValidClientEmail(email)
+      ? String(email).trim().toLowerCase()
+      : buildNeutralPayerEmail(tenantSlug, tenantId);
 
     tenantName = tenantName || "Estabelecimento";
 
@@ -298,7 +364,7 @@ export async function POST(req: Request) {
             installments: 12,
           },
           payer: {
-            email: email || "financeiro@essmendes.com.br",
+            email: resolvedPayerEmail,
           },
           external_reference: externalReference,
           metadata: {
@@ -339,7 +405,7 @@ export async function POST(req: Request) {
         description: itemTitle,
         payment_method_id: "pix",
         payer: {
-          email: email || "financeiro@essmendes.com.br",
+          email: resolvedPayerEmail,
           first_name: payerName ? payerName.split(" ")[0] : (tenantName ? tenantName.split(" ")[0] : "Cliente"),
           last_name: payerName ? payerName.split(" ").slice(1).join(" ") || "Local" : "EssMendes",
           identification: {

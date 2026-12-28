@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import type { SuperAdminTenantItem } from "@/types";
 import {
   updateTenantPricingAction,
   confirmTenantSetupPaymentAction,
+  confirmTenantMonthlyPaymentAction,
 } from "@/services/platform-settings.actions";
 import {
   Wrench,
@@ -12,14 +13,16 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
-  DollarSign,
   Check,
   Clock,
   Store,
-  CreditCard,
-  Sparkles,
   Calendar,
   Save,
+  QrCode,
+  Copy,
+  MessageCircle,
+  Mail,
+  RefreshCw,
 } from "lucide-react";
 
 interface TenantSetupModalProps {
@@ -35,6 +38,23 @@ interface TenantSetupModalProps {
   ) => void;
 }
 
+interface GeneratedMonthlyPix {
+  paymentId: string;
+  qrCode: string;
+  qrCodeBase64?: string;
+  ticketUrl?: string;
+  amount: number;
+}
+
+function formatBrazilianPhoneDigits(raw?: string | null): string {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("55") && (digits.length === 12 || digits.length === 13)) {
+    return digits;
+  }
+  return `55${digits}`;
+}
+
 export function TenantSetupModal({
   isOpen,
   onClose,
@@ -44,11 +64,23 @@ export function TenantSetupModal({
   const [setupFee, setSetupFee] = useState<number>(197);
   const [monthlyFee, setMonthlyFee] = useState<number>(97);
   const [firstBillingDays, setFirstBillingDays] = useState<number>(30);
+  const [clientEmail, setClientEmail] = useState<string>("");
 
   const [isLoadingConfirm, setIsLoadingConfirm] = useState(false);
+  const [isLoadingMonthlyConfirm, setIsLoadingMonthlyConfirm] = useState(false);
+  const [isGeneratingMonthlyPix, setIsGeneratingMonthlyPix] = useState(false);
+  const [isCheckingMonthlyPix, setIsCheckingMonthlyPix] = useState(false);
   const [isLoadingPricing, setIsLoadingPricing] = useState(false);
+
+  const [monthlyPix, setMonthlyPix] = useState<GeneratedMonthlyPix | null>(null);
+  const [isMonthlyPixApproved, setIsMonthlyPixApproved] = useState(false);
+  const [copiedPix, setCopiedPix] = useState(false);
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [pixStatusMessage, setPixStatusMessage] = useState<string | null>(null);
+
+  const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (isOpen && tenant) {
@@ -63,18 +95,84 @@ export function TenantSetupModal({
           : 97
       );
       setFirstBillingDays(30);
+      setClientEmail(tenant.contact_email || "");
+      setMonthlyPix(null);
+      setIsMonthlyPixApproved(false);
+      setCopiedPix(false);
       setErrorMessage(null);
       setSuccessMessage(null);
+      setPixStatusMessage(null);
+    } else if (pollingRef.current) {
+      clearInterval(pollingRef.current);
+      pollingRef.current = null;
     }
   }, [isOpen, tenant]);
+
+  // Polling exclusivo pelo paymentId da cobrança mensal gerada
+  useEffect(() => {
+    const currentPaymentId = monthlyPix?.paymentId
+      ? String(monthlyPix.paymentId).trim()
+      : "";
+    if (!isOpen || !currentPaymentId || !tenant || isMonthlyPixApproved) {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+        pollingRef.current = null;
+      }
+      return;
+    }
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(
+          `/api/billing/mp-status?paymentId=${encodeURIComponent(currentPaymentId)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const json = await res.json();
+
+        if (
+          json.approved === true &&
+          json.status === "approved" &&
+          String(json.paymentId) === currentPaymentId
+        ) {
+          setIsMonthlyPixApproved(true);
+          setPixStatusMessage(null);
+          setSuccessMessage("Mensalidade Paga com Sucesso! Vencimento renovado.");
+          clearInterval(interval);
+          pollingRef.current = null;
+          onSuccess?.(
+            tenant.id,
+            Number(setupFee),
+            Number(monthlyFee),
+            Boolean(tenant.setup_fee_paid)
+          );
+        }
+      } catch {
+        // ignora erro transitório de polling
+      }
+    }, 3500);
+
+    pollingRef.current = interval;
+    return () => {
+      clearInterval(interval);
+      pollingRef.current = null;
+    };
+  }, [isOpen, monthlyPix?.paymentId, tenant, isMonthlyPixApproved, setupFee, monthlyFee, onSuccess]);
 
   if (!isOpen || !tenant) return null;
 
   const isAlreadyPaid = Boolean(tenant.setup_fee_paid);
+  const anyBusy =
+    isLoadingConfirm ||
+    isLoadingMonthlyConfirm ||
+    isGeneratingMonthlyPix ||
+    isLoadingPricing;
 
   // Ação 1: Confirmar Pagamento de Setup (Pix Manual)
-  const handleConfirmPayment = async (e: React.FormEvent) => {
+  const handleConfirmSetupPayment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAlreadyPaid) return;
+
     setErrorMessage(null);
     setSuccessMessage(null);
 
@@ -102,7 +200,7 @@ export function TenantSetupModal({
 
       if (res.success && res.data) {
         setSuccessMessage(
-          `Pagamento de Setup (R$ ${numSetup.toFixed(2).replace(".", ",")}) confirmado com sucesso! Mensalidade de R$ ${numMonthly.toFixed(2).replace(".", ",")}/mês agendada para ${firstBillingDays} dias.`
+          `Setup Concluído com Sucesso (R$ ${numSetup.toFixed(2).replace(".", ",")})! Mensalidade de R$ ${numMonthly.toFixed(2).replace(".", ",")}/mês agendada para ${firstBillingDays} dias.`
         );
         onSuccess?.(
           tenant.id,
@@ -124,7 +222,176 @@ export function TenantSetupModal({
     }
   };
 
-  // Ação 2: Salvar Apenas Valores Customizados (Taxa de Setup e Mensalidade)
+  // Ação 2: Confirmar Pagamento da Mensalidade (Pix Manual) -> +30 dias (ou período selecionado)
+  const handleConfirmMonthlyPayment = async () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    const numSetup = Number(setupFee);
+    const numMonthly = Number(monthlyFee);
+
+    if (isNaN(numMonthly) || numMonthly < 0) {
+      setErrorMessage("Por favor, insira um valor válido para a Mensalidade Recorrente.");
+      return;
+    }
+
+    setIsLoadingMonthlyConfirm(true);
+    try {
+      const res = await confirmTenantMonthlyPaymentAction({
+        tenantId: tenant.id,
+        monthlyFeeAmount: numMonthly,
+        billingDays: firstBillingDays,
+      });
+
+      if (res.success && res.data) {
+        const nextDueFormatted = new Date(
+          res.data.subscriptionExpiresAt
+        ).toLocaleDateString("pt-BR");
+        setSuccessMessage(
+          `Mensalidade Paga com Sucesso (R$ ${numMonthly.toFixed(2).replace(".", ",")})! Próximo vencimento avançado em +${firstBillingDays} dias (${nextDueFormatted}).`
+        );
+        onSuccess?.(
+          tenant.id,
+          numSetup,
+          numMonthly,
+          isAlreadyPaid,
+          res.data.subscriptionExpiresAt
+        );
+        setTimeout(() => {
+          onClose();
+        }, 1800);
+      } else {
+        setErrorMessage(res.error || "Erro ao confirmar pagamento da mensalidade.");
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Falha de conexão com o servidor.");
+    } finally {
+      setIsLoadingMonthlyConfirm(false);
+    }
+  };
+
+  // Ação 3: Gerar Cobrança Mensal (Pix / Link) no Mercado Pago
+  const handleGenerateMonthlyPix = async () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setPixStatusMessage(null);
+    setIsMonthlyPixApproved(false);
+    setMonthlyPix(null);
+
+    const numMonthly = Number(monthlyFee);
+    if (isNaN(numMonthly) || numMonthly <= 0) {
+      setErrorMessage("Informe um valor maior que zero para gerar o Pix da mensalidade.");
+      return;
+    }
+
+    setIsGeneratingMonthlyPix(true);
+    try {
+      const res = await fetch("/api/billing/mp-checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenantId: tenant.id,
+          tenantName: tenant.name,
+          tenantSlug: tenant.slug,
+          clientEmail: clientEmail.trim() || undefined,
+          method: "pix",
+          offerType: "monthly_renewal",
+          type: "monthly_renewal",
+          period: "monthly",
+          amount: numMonthly,
+          customAmount: numMonthly,
+          description: `Mensalidade Vitrine EssMendes (R$ ${numMonthly
+            .toFixed(2)
+            .replace(".", ",")}) - ${tenant.name}`,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Não foi possível gerar o Pix da mensalidade.");
+      }
+
+      if (!data.paymentId || (!data.qrCode && !data.qrCodeBase64)) {
+        throw new Error("Mercado Pago não retornou os dados do Pix.");
+      }
+
+      setMonthlyPix({
+        paymentId: String(data.paymentId),
+        qrCode: data.qrCode || "",
+        qrCodeBase64: data.qrCodeBase64,
+        ticketUrl: data.ticketUrl,
+        amount: Number(data.amount) || numMonthly,
+      });
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Erro ao gerar cobrança Pix mensal.");
+    } finally {
+      setIsGeneratingMonthlyPix(false);
+    }
+  };
+
+  const handleCheckMonthlyPixStatus = async () => {
+    if (!monthlyPix?.paymentId) return;
+    const currentPaymentId = String(monthlyPix.paymentId).trim();
+    setIsCheckingMonthlyPix(true);
+    setPixStatusMessage(null);
+    try {
+      const res = await fetch(
+        `/api/billing/mp-status?paymentId=${encodeURIComponent(currentPaymentId)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = await res.json();
+        if (
+          json.approved === true &&
+          json.status === "approved" &&
+          String(json.paymentId) === currentPaymentId
+        ) {
+          setIsMonthlyPixApproved(true);
+          setSuccessMessage("Mensalidade Paga com Sucesso! Vencimento renovado.");
+          onSuccess?.(
+            tenant.id,
+            Number(setupFee),
+            Number(monthlyFee),
+            isAlreadyPaid
+          );
+          return;
+        }
+        setPixStatusMessage("Pagamento ainda pendente no Mercado Pago.");
+      }
+    } catch {
+      setPixStatusMessage("Erro ao consultar status no Mercado Pago.");
+    } finally {
+      setIsCheckingMonthlyPix(false);
+    }
+  };
+
+  const handleCopyMonthlyPix = async () => {
+    if (!monthlyPix?.qrCode) return;
+    try {
+      await navigator.clipboard.writeText(monthlyPix.qrCode);
+      setCopiedPix(true);
+      setTimeout(() => setCopiedPix(false), 2500);
+    } catch {}
+  };
+
+  const handleSendMonthlyPixWhatsApp = () => {
+    if (!monthlyPix) return;
+    const formattedAmount = `R$ ${monthlyPix.amount.toFixed(2).replace(".", ",")}`;
+    const phoneWithDdi = formatBrazilianPhoneDigits(tenant.phone);
+    const lines = [
+      `Olá! Tudo bem? Segue a cobrança da mensalidade da vitrine *${tenant.name}* no valor de *${formattedAmount}*:`,
+      "",
+      ...(monthlyPix.qrCode ? [`*Pix Copia e Cola:*`, monthlyPix.qrCode, ""] : []),
+      ...(monthlyPix.ticketUrl ? [`*Link de Pagamento:* ${monthlyPix.ticketUrl}`, ""] : []),
+      "Assim que o pagamento for realizado, a renovação é confirmada automaticamente. Qualquer dúvida estou à disposição!",
+    ];
+    const waUrl = phoneWithDdi
+      ? `https://wa.me/${phoneWithDdi}?text=${encodeURIComponent(lines.join("\n"))}`
+      : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  };
+
+  // Ação 4: Salvar Apenas Valores Customizados (Taxa de Setup e Mensalidade)
   const handleSavePricingOnly = async () => {
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -168,6 +435,190 @@ export function TenantSetupModal({
     }
   };
 
+  const monthlySection = (
+    <div
+      className={`rounded-xl border p-3.5 space-y-2.5 ${
+        isAlreadyPaid
+          ? "border-emerald-200 bg-emerald-50/60"
+          : "border-slate-200 bg-slate-50/70"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+          Mensalidade Recorrente (R$ {Number(monthlyFee || 0).toFixed(2).replace(".", ",")}/mês)
+        </p>
+        {isAlreadyPaid && (
+          <span className="rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+            Ação Principal
+          </span>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        {/* Botão 1: Confirmar Pagamento da Mensalidade (Pix Manual) */}
+        <button
+          type="button"
+          onClick={handleConfirmMonthlyPayment}
+          disabled={anyBusy}
+          className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-sm transition disabled:opacity-50 cursor-pointer ${
+            isAlreadyPaid
+              ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+              : "bg-teal-700 hover:bg-teal-800 text-white"
+          }`}
+        >
+          {isLoadingMonthlyConfirm ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Confirmando Mensalidade (+{firstBillingDays} dias)...</span>
+            </>
+          ) : (
+            <>
+              <Check className="h-4 w-4" />
+              <span>Confirmar Pagamento da Mensalidade (Pix Manual)</span>
+            </>
+          )}
+        </button>
+
+        {/* Botão 2: Gerar Cobrança Mensal (Pix / Link) */}
+        <button
+          type="button"
+          onClick={handleGenerateMonthlyPix}
+          disabled={anyBusy}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-teal-300 bg-white hover:bg-teal-50 px-4 py-2.5 text-xs font-bold text-teal-800 transition disabled:opacity-50 cursor-pointer"
+        >
+          {isGeneratingMonthlyPix ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin text-teal-600" />
+              <span>Gerando Pix da Mensalidade...</span>
+            </>
+          ) : (
+            <>
+              <QrCode className="h-4 w-4 text-teal-600" />
+              <span>Gerar Cobrança Mensal (Pix / Link)</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Preview do Pix Mensal Gerado */}
+      {monthlyPix && (
+        <div className="rounded-xl border border-teal-200 bg-white p-3.5 space-y-3 mt-2">
+          {isMonthlyPixApproved ? (
+            <div className="text-center py-2 space-y-1">
+              <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
+              <p className="text-sm font-black text-emerald-900">
+                Mensalidade Paga com Sucesso!
+              </p>
+              <p className="text-[11px] text-emerald-700">
+                Pagamento confirmado no Mercado Pago (ID {monthlyPix.paymentId}).
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-800">
+                  Pix Mensalidade — R$ {monthlyPix.amount.toFixed(2).replace(".", ",")}
+                </span>
+                <span className="font-mono text-[10px] text-slate-500">
+                  ID: {monthlyPix.paymentId}
+                </span>
+              </div>
+
+              {monthlyPix.qrCodeBase64 && (
+                <div className="flex justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`data:image/png;base64,${monthlyPix.qrCodeBase64}`}
+                    alt="QR Code Pix Mensalidade"
+                    className="h-40 w-40 rounded-xl border border-slate-200 p-1.5 bg-white"
+                  />
+                </div>
+              )}
+
+              {pixStatusMessage && (
+                <p className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 text-center">
+                  {pixStatusMessage}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyMonthlyPix}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-800 transition cursor-pointer"
+                >
+                  {copiedPix ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      <span className="text-emerald-700">Pix Copiado!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Copiar Código Pix</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSendMonthlyPixWhatsApp}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5D] px-3 py-2 text-[11px] font-bold text-white transition cursor-pointer"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>Enviar no WhatsApp</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCheckMonthlyPixStatus}
+                disabled={isCheckingMonthlyPix}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 hover:bg-teal-100/70 px-3 py-1.5 text-[11px] font-bold text-teal-800 transition cursor-pointer disabled:opacity-50"
+              >
+                {isCheckingMonthlyPix ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                <span>Já fiz o pagamento / Atualizar status</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const setupButtonBlock = (
+    <button
+      type="submit"
+      disabled={anyBusy || isAlreadyPaid}
+      className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+        isAlreadyPaid
+          ? "border border-emerald-200 bg-emerald-50/70 text-emerald-700 cursor-not-allowed opacity-80"
+          : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-md cursor-pointer"
+      }`}
+    >
+      {isLoadingConfirm ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin text-emerald-100" />
+          <span>Confirmando Pagamento e Liberando Vitrine...</span>
+        </>
+      ) : isAlreadyPaid ? (
+        <>
+          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          <span>Setup já quitado</span>
+        </>
+      ) : (
+        <>
+          <Check className="h-4 w-4" />
+          <span>Confirmar Pagamento de Setup (Pix Manual)</span>
+        </>
+      )}
+    </button>
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs">
       <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[92vh] overflow-y-auto">
@@ -179,10 +630,10 @@ export function TenantSetupModal({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                Precificação & Setup do Cliente
+                Precificação &amp; Setup do Cliente
               </h3>
               <p className="text-xs text-slate-500">
-                Configure valores customizados e confirme pagamentos Pix manuais
+                Configure valores customizados, confirme mensalidades ou gere Pix
               </p>
             </div>
           </div>
@@ -251,7 +702,7 @@ export function TenantSetupModal({
         </div>
 
         {/* Formulário de Configuração */}
-        <form onSubmit={handleConfirmPayment} className="space-y-4">
+        <form onSubmit={handleConfirmSetupPayment} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* 1. Taxa de Setup (R$) */}
             <div className="space-y-1.5">
@@ -268,7 +719,7 @@ export function TenantSetupModal({
                   min="0"
                   value={setupFee}
                   onChange={(e) => setSetupFee(Number(e.target.value))}
-                  disabled={isLoadingConfirm || isLoadingPricing}
+                  disabled={anyBusy}
                   required
                   className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm font-bold text-slate-900 placeholder-slate-400 shadow-2xs focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
                 />
@@ -293,7 +744,7 @@ export function TenantSetupModal({
                   min="0"
                   value={monthlyFee}
                   onChange={(e) => setMonthlyFee(Number(e.target.value))}
-                  disabled={isLoadingConfirm || isLoadingPricing}
+                  disabled={anyBusy}
                   required
                   className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm font-bold text-slate-900 placeholder-slate-400 shadow-2xs focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
                 />
@@ -304,27 +755,38 @@ export function TenantSetupModal({
             </div>
           </div>
 
-          {/* Prazo para Primeira Mensalidade (caso confirme setup) */}
+          {/* Período de Vigência / Avanço de Vencimento */}
           <div className="space-y-1.5">
             <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-teal-600" />
-              <span>Vencimento da 1ª Mensalidade (após confirmação):</span>
+              <span>Período de Vigência / Avanço do Vencimento:</span>
             </label>
-            <div className="relative">
-              <select
-                value={firstBillingDays}
-                onChange={(e) => setFirstBillingDays(Number(e.target.value))}
-                disabled={isLoadingConfirm || isLoadingPricing}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-900 shadow-2xs focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 cursor-pointer"
-              >
-                <option value={30}>30 dias [Padrão - Vigência de 1 mês]</option>
-                <option value={45}>45 dias [Carência especial de 15 dias]</option>
-                <option value={60}>60 dias [Carência especial de 2 meses]</option>
-              </select>
-            </div>
-            <p className="text-[11px] text-slate-400">
-              Ao confirmar o setup, a vitrine é desbloqueada e a data de vencimento da mensalidade recorrente é agendada para 30 dias à frente.
-            </p>
+            <select
+              value={firstBillingDays}
+              onChange={(e) => setFirstBillingDays(Number(e.target.value))}
+              disabled={anyBusy}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-900 shadow-2xs focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 cursor-pointer"
+            >
+              <option value={30}>30 dias [Padrão - Vigência de 1 mês]</option>
+              <option value={45}>45 dias [Carência especial de 15 dias]</option>
+              <option value={60}>60 dias [Carência especial de 2 meses]</option>
+            </select>
+          </div>
+
+          {/* E-mail do cliente (opcional) para envio do comprovante no Mercado Pago */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <Mail className="h-3.5 w-3.5 text-teal-600" />
+              <span>E-mail do cliente (opcional):</span>
+            </label>
+            <input
+              type="email"
+              value={clientEmail}
+              onChange={(e) => setClientEmail(e.target.value)}
+              disabled={anyBusy}
+              placeholder="cliente@empresa.com.br (se vazio, usa e-mail neutro)"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 shadow-2xs focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
+            />
           </div>
 
           {/* Feedback */}
@@ -342,32 +804,25 @@ export function TenantSetupModal({
             </div>
           )}
 
-          {/* Botões de Ação */}
-          <div className="space-y-2 pt-2 border-t border-slate-100">
-            {/* Botão 1: Confirmar Pagamento de Setup (Pix Manual) */}
-            <button
-              type="submit"
-              disabled={isLoadingConfirm || isLoadingPricing}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-3 text-xs font-bold text-white shadow-md transition disabled:opacity-50 cursor-pointer hover:scale-101"
-            >
-              {isLoadingConfirm ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-emerald-100" />
-                  <span>Confirmando Pagamento e Liberando Vitrine...</span>
-                </>
-              ) : (
-                <>
-                  <Check className="h-4 w-4" />
-                  <span>Confirmar Pagamento de Setup (Pix Manual)</span>
-                </>
-              )}
-            </button>
+          {/* Botões de Ação (destaque principal na Mensalidade quando Setup já estiver quitado) */}
+          <div className="space-y-2.5 pt-2 border-t border-slate-100">
+            {isAlreadyPaid ? (
+              <>
+                {monthlySection}
+                {setupButtonBlock}
+              </>
+            ) : (
+              <>
+                {setupButtonBlock}
+                {monthlySection}
+              </>
+            )}
 
-            {/* Botão 2: Salvar Apenas Valores Customizados de Setup e Mensalidade */}
+            {/* Salvar Apenas Valores Customizados */}
             <button
               type="button"
               onClick={handleSavePricingOnly}
-              disabled={isLoadingConfirm || isLoadingPricing}
+              disabled={anyBusy}
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-700 transition disabled:opacity-50 cursor-pointer"
             >
               {isLoadingPricing ? (
@@ -386,7 +841,7 @@ export function TenantSetupModal({
         </form>
 
         <div className="border-t border-slate-100 pt-3 flex items-center justify-between text-[11px] text-slate-400">
-          <span>Controle de Setup & Mensalidade EssMendes</span>
+          <span>Controle de Setup &amp; Mensalidade EssMendes</span>
           <button
             type="button"
             onClick={onClose}

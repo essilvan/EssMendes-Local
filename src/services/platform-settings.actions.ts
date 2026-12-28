@@ -417,3 +417,129 @@ export async function confirmTenantSetupPaymentAction(input: {
     };
   }
 }
+
+const confirmTenantMonthlyPaymentSchema = z.object({
+  tenantId: z.string().uuid("ID de estabelecimento inválido."),
+  monthlyFeeAmount: z.coerce.number().min(0, "O valor da mensalidade não pode ser negativo.").optional(),
+  billingDays: z.coerce.number().int().min(1).max(365).default(30),
+});
+
+/**
+ * Confirma o pagamento manual da mensalidade recorrente via Pix.
+ * Registra last_monthly_payment_at = now() e avança o vencimento em +billingDays (padrão 30 dias).
+ */
+export async function confirmTenantMonthlyPaymentAction(input: {
+  tenantId: string;
+  monthlyFeeAmount?: number;
+  billingDays?: number;
+}): Promise<{
+  success: boolean;
+  data?: {
+    tenantId: string;
+    monthlyFeeAmount?: number;
+    lastMonthlyPaymentAt: string;
+    subscriptionExpiresAt: string;
+  };
+  error?: string;
+}> {
+  try {
+    const authCheck = await verifySuperAdminPermission();
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
+
+    const validation = confirmTenantMonthlyPaymentSchema.safeParse(input);
+    if (!validation.success) {
+      return {
+        success: false,
+        error: validation.error.issues[0]?.message || "Dados de confirmação mensal inválidos.",
+      };
+    }
+
+    const { tenantId, monthlyFeeAmount, billingDays } = validation.data;
+    const supabaseAdmin = getSupabaseAdmin();
+
+    // Consulta vencimento atual para avançar a partir dele (se ainda vigente) ou a partir de hoje
+    const { data: currentTenant } = await supabaseAdmin
+      .from("tenants")
+      .select("subscription_expires_at, current_period_end")
+      .eq("id", tenantId)
+      .maybeSingle();
+
+    const now = new Date();
+    const existingEndRaw =
+      currentTenant?.subscription_expires_at || currentTenant?.current_period_end || null;
+    const existingEndDate = existingEndRaw ? new Date(existingEndRaw) : null;
+    const baseDate =
+      existingEndDate && !isNaN(existingEndDate.getTime()) && existingEndDate > now
+        ? existingEndDate
+        : now;
+
+    const nextDueDate = new Date(
+      baseDate.getTime() + billingDays * 24 * 60 * 60 * 1000
+    );
+    const lastMonthlyPaymentAt = now.toISOString();
+    const subscriptionExpiresAt = nextDueDate.toISOString();
+
+    const updatePayload: Record<string, any> = {
+      subscription_status: "active",
+      last_monthly_payment_at: lastMonthlyPaymentAt,
+      subscription_expires_at: subscriptionExpiresAt,
+      current_period_end: subscriptionExpiresAt,
+      next_billing_date: subscriptionExpiresAt,
+      updated_at: lastMonthlyPaymentAt,
+    };
+
+    if (monthlyFeeAmount !== undefined && monthlyFeeAmount !== null) {
+      updatePayload.monthly_fee_amount = monthlyFeeAmount;
+    }
+
+    let { error: updateError } = await supabaseAdmin
+      .from("tenants")
+      .update(updatePayload)
+      .eq("id", tenantId);
+
+    // Fallback gracioso caso alguma coluna opcional ainda não tenha sido migrada no banco remoto
+    if (
+      updateError &&
+      (updateError.code === "PGRST204" || /column/i.test(updateError.message))
+    ) {
+      const { last_monthly_payment_at: _lmp, next_billing_date: _nbd, ...fallbackPayload } =
+        updatePayload;
+      const retryRes = await supabaseAdmin
+        .from("tenants")
+        .update(fallbackPayload)
+        .eq("id", tenantId);
+      updateError = retryRes.error;
+    }
+
+    if (updateError) {
+      console.error("[confirmTenantMonthlyPaymentAction] Erro ao atualizar tenant:", updateError);
+      return {
+        success: false,
+        error: `Erro ao confirmar pagamento da mensalidade: ${updateError.message}`,
+      };
+    }
+
+    revalidatePath("/super-admin");
+    revalidatePath("/admin/assinatura");
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/admin", "layout");
+
+    return {
+      success: true,
+      data: {
+        tenantId,
+        monthlyFeeAmount,
+        lastMonthlyPaymentAt,
+        subscriptionExpiresAt,
+      },
+    };
+  } catch (err: any) {
+    console.error("[confirmTenantMonthlyPaymentAction] Exceção:", err);
+    return {
+      success: false,
+      error: err?.message || "Erro interno ao confirmar mensalidade do estabelecimento.",
+    };
+  }
+}
