@@ -1,272 +1,236 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
-import { runFreeDiagnosticAction, type DiagnosticResult } from "@/services/lead-diagnostic.actions";
+import React, { useState } from "react";
 import {
-  Search,
-  CheckCircle2,
   AlertTriangle,
-  Loader2,
-  Sparkles,
   ArrowRight,
-  Star,
-  Building2,
-  MapPin,
-  TrendingUp,
+  CheckCircle2,
+  ExternalLink,
+  MessageCircle,
+  Sparkles,
 } from "lucide-react";
-import Link from "next/link";
+
+const WHATSAPP_TARGET_NUMBER = "5561999685292";
 
 export function FreeDiagnosticForm() {
-  const [companyName, setCompanyName] = useState("");
-  const [city, setCity] = useState("");
+  const [ownerName, setOwnerName] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [location, setLocation] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
+  const [email, setEmail] = useState("");
 
-  const [result, setResult] = useState<DiagnosticResult["data"] | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    startTransition(async () => {
-      const res = await runFreeDiagnosticAction({
-        companyName,
-        city,
-        whatsapp,
-      });
+    const trimmedOwner = ownerName.trim();
+    const trimmedBusiness = businessName.trim();
+    const trimmedLocation = location.trim();
+    const trimmedWhatsapp = whatsapp.trim();
+    const trimmedEmail = email.trim();
 
-      if (res.success && res.data) {
-        setResult(res.data);
-      } else {
-        setErrorMessage(res.error || "Ocorreu um erro ao processar a análise.");
-      }
-    });
+    if (
+      !trimmedOwner ||
+      !trimmedBusiness ||
+      !trimmedLocation ||
+      !trimmedWhatsapp ||
+      !trimmedEmail
+    ) {
+      setErrorMessage(
+        "Por favor, preencha todos os 5 campos obrigatórios para solicitar seu diagnóstico gratuito."
+      );
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMessage("Por favor, informe um endereço de e-mail válido.");
+      return;
+    }
+
+    const mensagem = [
+      "Olá! Gostaria de solicitar um Diagnóstico Grátis no Google para a minha empresa:",
+      "",
+      `👤 Proprietário: ${trimmedOwner}`,
+      `🏢 Estabelecimento: ${trimmedBusiness}`,
+      `📍 Local: ${trimmedLocation}`,
+      `📱 WhatsApp: ${trimmedWhatsapp}`,
+      `📧 E-mail: ${trimmedEmail}`,
+    ].join("\n");
+
+    const url = `https://wa.me/${WHATSAPP_TARGET_NUMBER}?text=${encodeURIComponent(
+      mensagem
+    )}`;
+
+    setWhatsappUrl(url);
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   return (
     <div className="mx-auto max-w-2xl space-y-8">
-      {/* Formulário de Diagnóstico */}
-      {!result ? (
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-lg space-y-6"
-        >
-          <div className="space-y-2 text-center">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3.5 py-1 text-xs font-bold text-teal-800 border border-teal-200">
-              <Sparkles className="h-3.5 w-3.5 text-teal-600" />
-              <span>Análise Gratuita em Tempo Real</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Descubra como sua empresa aparece no Google
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-              Informe os dados do seu negócio para checarmos seu posicionamento local, avaliações e oportunidades imediatas.
-            </p>
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-lg space-y-6"
+      >
+        <div className="space-y-2 text-center">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3.5 py-1 text-xs font-bold text-teal-800 border border-teal-200">
+            <Sparkles className="h-3.5 w-3.5 text-teal-600" />
+            <span>Diagnóstico Gratuito via WhatsApp</span>
           </div>
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            Descubra como sua empresa aparece no Google
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+            Preencha os dados abaixo para falar direto com a equipe da EssMendes Tecnologia no WhatsApp — sem precisar criar conta ou senha.
+          </p>
+        </div>
 
-          {errorMessage && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
-              <span>{errorMessage}</span>
+        {errorMessage && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {whatsappUrl && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 space-y-3">
+            <div className="flex items-start gap-2.5 text-emerald-900">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-sm font-bold">
+                  Redirecionando para o WhatsApp da EssMendes Tecnologia...
+                </p>
+                <p className="text-xs text-emerald-800/90">
+                  Se o WhatsApp não abriu automaticamente no seu navegador, clique no botão abaixo para enviar sua solicitação:
+                </p>
+              </div>
             </div>
-          )}
 
-          <div className="space-y-4">
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-3 text-xs sm:text-sm font-bold text-white shadow-sm transition"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>Abrir WhatsApp da EssMendes Tecnologia</span>
+              <ExternalLink className="h-3.5 w-3.5 opacity-80" />
+            </a>
+          </div>
+        )}
+
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                Nome da Empresa *
+              <label
+                htmlFor="ownerName"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1"
+              >
+                Nome do Proprietário *
               </label>
               <input
+                id="ownerName"
+                name="ownerName"
                 type="text"
                 required
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                placeholder="Ex: Auto Mecânica Silva ou Studio Bella"
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+                placeholder="Ex: Carlos Silva"
                 className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Cidade / Bairro *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Ex: Taguatinga - DF"
-                  className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  WhatsApp com DDD *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
-                  placeholder="(61) 99999-9999"
-                  className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
-                />
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isPending}
-            className="flex items-center justify-center gap-2 w-full rounded-2xl bg-teal-800 hover:bg-teal-900 active:scale-98 py-3.5 text-sm font-bold text-white shadow-md transition disabled:opacity-60"
-          >
-            {isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Consultando Google Places API...</span>
-              </>
-            ) : (
-              <>
-                <Search className="h-4 w-4" />
-                <span>Analisar Gratuitamente</span>
-              </>
-            )}
-          </button>
-        </form>
-      ) : (
-        /* Tela de Resultado do Diagnóstico */
-        <div className="rounded-3xl border border-teal-200 bg-white p-6 sm:p-10 shadow-lg space-y-8 animate-in fade-in zoom-in-95 duration-200">
-          {/* Header do Resultado */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
             <div>
-              <div className="inline-flex items-center gap-1 text-xs font-bold text-teal-800 bg-teal-50 px-3 py-0.5 rounded-full mb-1">
-                Resultado Concluído
-              </div>
-              <h3 className="text-2xl font-black text-slate-900">
-                {result.companyName}
-              </h3>
-              <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                <span>{result.city}</span>
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 px-5 py-3 rounded-2xl self-start sm:self-auto">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Score Atual
-                </span>
-                <p className="text-3xl font-black text-teal-900">
-                  {result.score}<span className="text-xs text-slate-400">/100</span>
-                </p>
-              </div>
-              <div className="h-10 w-10 flex items-center justify-center rounded-xl bg-teal-800 text-white">
-                <TrendingUp className="h-5 w-5" />
-              </div>
-            </div>
-          </div>
-
-          {/* Status Google Places */}
-          <div className="rounded-2xl border border-slate-100 bg-slate-50/80 p-4 text-xs space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                <Building2 className="h-4 w-4 text-blue-600" />
-                <span>Status no Google Meu Negócio:</span>
-              </span>
-              <span
-                className={`font-bold px-2.5 py-0.5 rounded-full ${
-                  result.googleFound
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-amber-100 text-amber-800"
-                }`}
+              <label
+                htmlFor="businessName"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1"
               >
-                {result.googleFound ? "Encontrado no Google" : "Presença Frágil / Não Listado"}
-              </span>
+                Nome do Estabelecimento *
+              </label>
+              <input
+                id="businessName"
+                name="businessName"
+                type="text"
+                required
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+                placeholder="Ex: Auto Mecânica Silva"
+                className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="location"
+              className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1"
+            >
+              Cidade / Bairro (Local) *
+            </label>
+            <input
+              id="location"
+              name="location"
+              type="text"
+              required
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Ex: Taguatinga - DF"
+              className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="whatsapp"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1"
+              >
+                WhatsApp com DDD *
+              </label>
+              <input
+                id="whatsapp"
+                name="whatsapp"
+                type="tel"
+                required
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="Ex: (61) 99999-9999"
+                className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
             </div>
 
-            {result.googleFound && result.googleRating && (
-              <p className="text-slate-600 flex items-center gap-1 pt-1">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                <span>
-                  Nota <strong>{result.googleRating.toFixed(1)}</strong> com{" "}
-                  <strong>{result.googleReviewsCount || 0} avaliações</strong>.
-                </span>
-              </p>
-            )}
-          </div>
-
-          {/* Problemas Encontrados */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-red-800 flex items-center gap-1.5">
-              <AlertTriangle className="h-4 w-4 text-red-600" />
-              <span>{result.issuesCount} Gargalos que Reduzem Seus Clientes:</span>
-            </h4>
-            <ul className="space-y-2 text-xs text-slate-700">
-              {result.issues.map((issue, idx) => (
-                <li
-                  key={idx}
-                  className="flex items-start gap-2.5 rounded-xl border border-red-100 bg-red-50/50 p-3"
-                >
-                  <span className="text-red-600 font-bold">✕</span>
-                  <span>{issue}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Oportunidades Identificadas */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-teal-700" />
-              <span>{result.opportunitiesCount} Ações para Destravar Novos Atendimentos:</span>
-            </h4>
-            <ul className="space-y-2 text-xs text-slate-700">
-              {result.opportunities.map((opp, idx) => (
-                <li
-                  key={idx}
-                  className="flex items-start gap-2.5 rounded-xl border border-teal-100 bg-teal-50/40 p-3"
-                >
-                  <span className="text-teal-700 font-bold">➔</span>
-                  <span>{opp}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* CTA de Fechamento */}
-          <div className="rounded-2xl border border-teal-300 bg-gradient-to-br from-teal-900 via-teal-800 to-teal-950 p-6 sm:p-8 text-white space-y-4 shadow-md">
-            <div className="space-y-1">
-              <h4 className="text-lg font-black tracking-tight">
-                Quer automatizar suas avaliações, posts e ter uma vitrine completa?
-              </h4>
-              <p className="text-xs sm:text-sm text-teal-100/90 leading-relaxed">
-                Transforme esses gargalos em clientes diários no seu WhatsApp com o <strong>EssMendes Local</strong>.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-              <Link
-                href="/register"
-                className="flex items-center justify-center gap-2 w-full sm:w-auto rounded-xl bg-white px-6 py-3 text-xs font-black text-teal-950 hover:bg-teal-50 shadow-sm transition"
+            <div>
+              <label
+                htmlFor="email"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1"
               >
-                <span>Criar Minha Vitrine Grátis Agora</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => setResult(null)}
-                className="text-xs text-teal-200 hover:text-white underline py-2 sm:py-0"
-              >
-                Fazer outra análise
-              </button>
+                E-mail *
+              </label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Ex: seuemail@empresa.com.br"
+                className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
             </div>
           </div>
         </div>
-      )}
+
+        <button
+          type="submit"
+          className="flex items-center justify-center gap-2 w-full rounded-2xl bg-teal-800 hover:bg-teal-900 active:scale-[0.99] py-3.5 px-4 text-sm font-bold text-white shadow-md transition cursor-pointer"
+        >
+          <span>Enviar e Solicitar Diagnóstico Grátis</span>
+          <ArrowRight className="h-4 w-4" />
+        </button>
+      </form>
     </div>
   );
 }
