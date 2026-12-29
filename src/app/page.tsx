@@ -21,6 +21,7 @@ import {
   Store,
   Minus,
   Info,
+  Wrench,
 } from "lucide-react";
 import { PLAN_TIER_LIST, SETUP_FEE_NOTE } from "@/utils/plan-tiers";
 
@@ -48,32 +49,28 @@ export default async function HomePage() {
 
   const faqItems = [
     {
-      q: "Como funciona o Teste Grátis de 7 Dias?",
-      a: "Você cria sua conta em menos de 3 minutos e tem acesso ilimitado a todos os recursos da plataforma: sincronização com Google Maps, agendamentos sem conflito, gerador de Antes & Depois e vitrine completa. Você testa sem compromisso.",
+      q: "Como funciona a implantação (Setup)?",
+      a: "Realizamos uma taxa única de R$ 197 a R$ 297 para montar seu site profissional, otimizar toda a sua ficha no Google Maps e gerar o display de QR Code. No fechamento trimestral dos planos Profissional ou Completo, há possibilidade de desconto ou isenção do setup.",
     },
     {
-      q: "Preciso cadastrar cartão de crédito para iniciar o teste?",
-      a: "Não! Você pode iniciar seu teste grátis de 7 dias imediatamente sem precisar fornecer nenhum cartão de crédito ou dado financeiro.",
+      q: "Como funcionam os lembretes de revisão (troca de óleo, correia dentada)?",
+      a: "No painel dos planos Profissional e Completo, você registra a OS com o serviço realizado e o sistema calcula a próxima revisão por KM ou data, deixando a mensagem pronta para enviar no WhatsApp do cliente em 1 clique — sem custo extra de API.",
+    },
+    {
+      q: "Vocês fazem o envio das postagens e atualizações no Google?",
+      a: "Sim! No plano Profissional fazemos 2 postagens por mês e no Completo fazemos 1 postagem por semana (4/mês), além de responder avaliações e atualizar fotos conforme o seu plano.",
     },
     {
       q: "Quais são as formas de pagamento aceitas?",
-      a: "Após os 7 dias de teste, você pode assinar via Pix Instantâneo (com liberação imediata por QR Code / Copia e Cola) ou Cartão de Crédito em até 12x, tudo processado com a segurança de nível bancário do Mercado Pago.",
+      a: "Você pode pagar via Pix Instantâneo (QR Code / Copia e Cola) ou Cartão de Crédito com a segurança do Mercado Pago.",
     },
     {
-      q: "Como funciona a sincronização com o Google Maps em tempo real?",
-      a: "Basta colar o link da sua empresa no Google Maps no painel. O sistema importa automaticamente suas avaliações 5 estrelas reais, notas, fotos oficiais de clientes e horário de Brasília, atualizando sua vitrine em tempo real sem dados falsos.",
+      q: "O sistema funciona apenas para oficinas mecânicas?",
+      a: "Nosso foco principal é no setor automotivo (oficinas mecânicas, auto centers e centros de direção/embreagem via oficinatec.com.br), mas também atendemos outros negócios locais como gastronomia, estética, clínicas e comércio via essmendes.com.br.",
     },
     {
-      q: "Qual a vantagem do Plano Anual de R$ 970,00?",
-      a: "No plano anual você ganha 2 meses inteiramente grátis (economia direta de R$ 194,00 no ano), além de onboarding com setup assistido pela nossa equipe para configurar seu perfil, catálogo de serviços e integração do Google.",
-    },
-    {
-      q: "O sistema funciona para o meu tipo de negócio?",
-      a: "Sim! O EssMendes Local possui temas especializados pré-configurados para diversos nichos locais: Oficinas mecânicas e estética automotiva, Gastronomia e restaurantes, Clínicas e profissionais de Saúde, Barbearias, Salões de Beleza e Comércio Varejista.",
-    },
-    {
-      q: "Posso conectar meu próprio domínio personalizado (.com.br)?",
-      a: "Com certeza! Você pode utilizar o link rápido do EssMendes Local ou conectar seu próprio domínio (ex: www.suaempresa.com.br) para fortalecer ainda mais sua marca na sua cidade.",
+      q: "Posso usar meu próprio domínio personalizado (.com.br)?",
+      a: "Sim! Você pode usar o endereço otimizado (oficinatec.com.br ou essmendes.com.br) ou conectar seu próprio domínio personalizado.",
     },
   ];
 
@@ -133,10 +130,10 @@ export default async function HomePage() {
                   Entrar
                 </Link>
                 <Link
-                  href="/register"
+                  href="/diagnostico"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-teal-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-900 transition"
                 >
-                  <span>Testar 7 Dias Grátis</span>
+                  <span>Diagnóstico Grátis</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </>
@@ -150,39 +147,39 @@ export default async function HomePage() {
         <div className="mx-auto max-w-4xl text-center space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full bg-teal-800/80 px-4 py-1.5 text-xs font-semibold text-teal-200 ring-1 ring-white/15 backdrop-blur-xs">
             <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-            <span>Sincronização com Google Maps em Tempo Real • Cálculo Preciso de Horários</span>
+            <span>Presença no Google Maps • Site Profissional • Pós-Venda via OS</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight">
-            Domine as buscas locais no Google e receba agendamentos no{" "}
+            Coloque sua empresa no topo do Google e{" "}
             <span className="text-teal-300 underline decoration-teal-500 underline-offset-8">
-              piloto automático
+              faça os clientes voltarem
             </span>
           </h1>
 
           <p className="mx-auto max-w-2xl text-sm sm:text-base text-teal-100/90 leading-relaxed">
-            Conecte sua ficha do Google Maps em tempo real, tenha cálculo preciso de horários com fuso de Brasília sem sobreposição de agenda e gere comparativos profissionais de Antes & Depois para bombar suas redes sociais.
+            Unimos site profissional (oficinatec.com.br ou essmendes.com.br), otimização da ficha do Google, QR Code de avaliações e controle de OS com lembretes automáticos de revisão (troca de óleo, correia dentada e mais).
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-4">
             <Link
-              href="/register"
+              href="/diagnostico"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-7 py-4 text-sm font-extrabold text-teal-950 shadow-xl hover:bg-teal-50 active:scale-[0.99] transition cursor-pointer"
             >
-              <span>Começar Teste Grátis de 7 Dias</span>
+              <span>Solicitar Diagnóstico Grátis</span>
               <ArrowRight className="h-4 w-4 text-teal-800" />
             </Link>
 
-            <Link
-              href="/diagnostico"
+            <a
+              href="#planos"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-teal-300/40 bg-teal-800/60 px-5 py-4 text-sm font-bold text-teal-100 backdrop-blur-xs hover:bg-teal-700 transition"
             >
-              <Sparkles className="h-4 w-4 text-amber-300" />
-              <span>Diagnóstico Grátis da Empresa</span>
-            </Link>
+              <Zap className="h-4 w-4 text-amber-300" />
+              <span>Ver Planos &amp; Preços</span>
+            </a>
 
             <Link
-              href="/minha-empresa-teste"
+              href="https://matrixautocenter.oficinatec.com.br"
               target="_blank"
               rel="noopener noreferrer"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-4 text-sm font-bold text-white backdrop-blur-xs hover:bg-white/20 transition"
@@ -197,19 +194,19 @@ export default async function HomePage() {
           <div className="pt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-teal-200/90 border-t border-white/10">
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <span>Teste Grátis de 7 Dias sem compromisso</span>
+              <span>Site profissional pronto para o Google</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <span>Sincronização Google Maps em Tempo Real</span>
+              <span>Display de QR Code para Avaliações 5★</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <span>Cálculo Preciso com Horário de Brasília</span>
+              <span>Posts e SEO Local otimizados</span>
             </div>
             <div className="flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <span>Gerador de Antes e Depois para Redes</span>
+              <span>Lembretes de Revisão via OS no WhatsApp</span>
             </div>
           </div>
         </div>
@@ -218,78 +215,78 @@ export default async function HomePage() {
       {/* Seção de Recursos - 4 Cards */}
       <section id="recursos" className="mx-auto max-w-6xl -mt-10 px-4 sm:px-6">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Card 1: Sincronização Google Maps & Horário de Brasília real */}
+          {/* Card 1: Site Profissional & SEO Local */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-teal-400 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
-                <MapPin className="h-5 w-5" />
+                <Globe className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 leading-snug">
-                Sincronização Google Maps & Horário Real
+                Site Profissional &amp; SEO Local
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Importe avaliações reais 5 estrelas, fotos oficiais e status de abertura calculados no <strong>fuso horário de Brasília</strong> em tempo real, sem dados fictícios.
+                Vitrine rápida e otimizada (<strong>oficinatec.com.br</strong> ou <strong>essmendes.com.br</strong>) com seus serviços, endereço, avaliações reais do Google e botão direto para o WhatsApp.
               </p>
             </div>
             <div className="pt-2 text-[11px] font-semibold text-teal-700 flex items-center gap-1">
-              <span>Google Places API (New)</span>
+              <span>Pronto para o Google</span>
               <Check className="h-3 w-3" />
             </div>
           </div>
 
-          {/* Card 2: Ferramenta Canvas de Antes e Depois para Redes */}
+          {/* Card 2: Histórico de OS & Lembretes de Revisão */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-teal-400 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                <Layers className="h-5 w-5" />
+                <Wrench className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 leading-snug">
-                Gerador Canvas de Antes e Depois
+                Histórico de OS &amp; Lembretes de Revisão
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Crie artes comparativas impressionantes prontas para <strong>Instagram Stories, Feed e WhatsApp</strong> em segundos, gerando autoridade visual inquestionável.
+                Registre ordens de serviço com cálculo automático por <strong>KM ou data</strong> (troca de óleo, correia dentada, freios) e dispare lembretes no WhatsApp em 1 clique.
               </p>
             </div>
             <div className="pt-2 text-[11px] font-semibold text-amber-700 flex items-center gap-1">
-              <span>Exportação Instantânea HD</span>
+              <span>Retenção de Clientes</span>
               <Check className="h-3 w-3" />
             </div>
           </div>
 
-          {/* Card 3: Temas Especializados por Nicho */}
+          {/* Card 3: Display de QR Code & Avaliações Google */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-teal-400 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                <Palette className="h-5 w-5" />
+                <QrCode className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 leading-snug">
-                Temas Especializados por Nicho
+                Display de QR Code &amp; Avaliações Google
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Modelos desenhados sob medida para <strong>Oficinas, Gastronomia, Saúde, Estética e Varejo</strong>, com design responsivo e foco obsessivo em conversão.
+                Gere plaquinhas/displays profissionais com <strong>QR Code real e a logo da sua empresa</strong> para o balcão, além de mensagens prontas para pedir avaliações via OS.
               </p>
             </div>
             <div className="pt-2 text-[11px] font-semibold text-blue-700 flex items-center gap-1">
-              <span>Customização Completa de Cores</span>
+              <span>Mais Avaliações 5★</span>
               <Check className="h-3 w-3" />
             </div>
           </div>
 
-          {/* Card 4: Agendamento Direto no WhatsApp */}
+          {/* Card 4: Posts & Gestão do Perfil no Google */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-teal-400 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                <MessageCircle className="h-5 w-5" />
+                <MapPin className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 leading-snug">
-                Agendamento Direto no WhatsApp
+                Posts &amp; Gestão do Perfil no Google
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Motor inteligente com <strong>prevenção matemática de conflitos</strong> (anti double-booking) e disparo de mensagens pré-formatadas para o seu WhatsApp.
+                Mantenha sua ficha sempre ativa com <strong>postagens otimizadas por palavra-chave</strong>, atualização de fotos, respostas às avaliações e relatório mensal.
               </p>
             </div>
             <div className="pt-2 text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
-              <span>Confirmação em 1 Toque</span>
+              <span>Ranking Local</span>
               <Check className="h-3 w-3" />
             </div>
           </div>
@@ -304,10 +301,10 @@ export default async function HomePage() {
               Passo a Passo Descomplicado
             </h2>
             <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              Sua vitrine no ar e vendendo em 3 etapas simples
+              Sua presença digital no ar sem dor de cabeça
             </h3>
             <p className="text-xs sm:text-sm text-slate-500 max-w-xl mx-auto">
-              Sem necessidade de contratar programador ou agência. Você mesmo ativa tudo em minutos.
+              Você foca no atendimento da sua empresa enquanto a nossa equipe monta e mantém tudo atualizado.
             </p>
           </div>
 
@@ -316,9 +313,9 @@ export default async function HomePage() {
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 text-xs font-black text-white">
                 1
               </span>
-              <h4 className="text-sm font-bold text-slate-900">Conecte o Google Maps</h4>
+              <h4 className="text-sm font-bold text-slate-900">Diagnóstico e Implantação</h4>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Cole o link da sua empresa. O sistema importa fotos, avaliações 5 estrelas e localização instantaneamente.
+                Analisamos sua ficha no Google Maps, montamos seu site profissional e configuramos seus serviços e palavras-chave.
               </p>
             </div>
 
@@ -326,9 +323,9 @@ export default async function HomePage() {
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 text-xs font-black text-white">
                 2
               </span>
-              <h4 className="text-sm font-bold text-slate-900">Cadastre Serviços e Fotos</h4>
+              <h4 className="text-sm font-bold text-slate-900">QR Code e Pós-Venda</h4>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Defina valores, tempo de atendimento e crie artes de Antes & Depois com nosso gerador Canvas integrado.
+                Entregamos o display digital com QR Code para seu balcão e liberamos o painel de OS para pedir avaliações e lembrar revisões.
               </p>
             </div>
 
@@ -336,9 +333,9 @@ export default async function HomePage() {
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 text-xs font-black text-white">
                 3
               </span>
-              <h4 className="text-sm font-bold text-slate-900">Receba Clientes 24h por Dia</h4>
+              <h4 className="text-sm font-bold text-slate-900">Crescimento Contínuo</h4>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Divulgue seu link na bio do Instagram, WhatsApp e Google. Os agendamentos chegam prontos e confirmados.
+                Mantemos sua ficha atualizada com fotos, posts e relatórios mensais para você receber mais ligações e orçamentos no WhatsApp.
               </p>
             </div>
           </div>
@@ -484,7 +481,7 @@ export default async function HomePage() {
               Perguntas Frequentes
             </h3>
             <p className="text-xs sm:text-sm text-slate-500">
-              Tudo o que você precisa saber sobre o teste grátis, planos e integrações.
+              Tudo o que você precisa saber sobre a implantação, planos, controle de OS e gestão do Google.
             </p>
           </div>
 
@@ -512,20 +509,20 @@ export default async function HomePage() {
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-semibold text-teal-200">
             <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-            <span>Sem burocracia • Ativação em 3 minutos</span>
+            <span>Sem burocracia • Atendimento direto no WhatsApp</span>
           </div>
           <h2 className="text-2xl sm:text-4xl font-extrabold">
-            Pronto para colocar seu negócio local no topo do Google?
+            Pronto para colocar sua empresa no topo do Google?
           </h2>
           <p className="text-xs sm:text-sm text-teal-100/90 max-w-xl mx-auto">
-            Comece seu teste grátis de 7 dias agora mesmo e transforme sua presença digital em uma máquina de agendamentos.
+            Solicite um diagnóstico gratuito da sua ficha e descubra o que falta para atrair mais clientes na sua região.
           </p>
           <div className="pt-2">
             <Link
-              href="/register"
+              href="/diagnostico"
               className="inline-flex items-center gap-2 rounded-xl bg-white px-8 py-4 text-sm font-extrabold text-teal-950 shadow-xl hover:bg-teal-50 active:scale-[0.99] transition cursor-pointer"
             >
-              <span>Começar Teste Grátis de 7 Dias</span>
+              <span>Solicitar Diagnóstico Grátis</span>
               <ArrowRight className="h-4 w-4 text-teal-800" />
             </Link>
           </div>
