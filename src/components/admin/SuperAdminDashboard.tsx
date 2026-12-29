@@ -51,6 +51,7 @@ import {
   Clock,
   Pencil,
   MoreVertical,
+  Rocket,
 } from "lucide-react";
 import {
   extractTenantNiche,
@@ -406,13 +407,21 @@ export function SuperAdminDashboard({
               🚪 Sair da Conta (Logoff)
             </button>
 
+            <Link
+              href="/super-admin/prospeccao"
+              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-3 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/25 transition hover:scale-102 cursor-pointer"
+            >
+              <Rocket className="h-4 w-4" />
+              <span>Prospecção IA</span>
+            </Link>
+
             <button
               type="button"
               onClick={() => setIsAdminUsersModalOpen(true)}
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-3 text-xs font-bold text-white shadow-md transition hover:scale-102 cursor-pointer"
             >
               <Shield className="h-4 w-4" />
-              <span>🛡️ Gerenciar Administradores</span>
+              <span>Gerenciar Administradores</span>
             </button>
 
             <button
@@ -421,7 +430,7 @@ export function SuperAdminDashboard({
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/25 hover:bg-emerald-400 transition hover:scale-102 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>+ Nova Vitrine Manual</span>
+              <span>Nova Vitrine Manual</span>
             </button>
 
             <button
