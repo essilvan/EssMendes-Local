@@ -48,13 +48,15 @@ export default async function HomePage() {
     const { data: showcaseTenants } = await adminSupabase
       .from("tenants")
       .select("*")
-      .in("slug", ["matrixautocentro", "matrixautocenter", "novohdenovo"]);
+      .or(
+        "slug.ilike.%novoh%,name.ilike.%novoh%,slug.ilike.%matrix%,name.ilike.%matrix%"
+      );
 
     if (showcaseTenants && showcaseTenants.length > 0) {
       const tenantIds = showcaseTenants.map((t) => t.id);
       const { data: showcaseProfiles } = await adminSupabase
         .from("tenant_profiles")
-        .select("tenant_id, logo_url, cover_image_url, place_photos")
+        .select("*")
         .in("tenant_id", tenantIds);
 
       const profileByTenant = new Map<string, any>();
@@ -62,45 +64,66 @@ export default async function HomePage() {
         profileByTenant.set(p.tenant_id, p);
       }
 
-      const extractFirstPlacePhoto = (raw: unknown): string | null => {
-        if (!raw) return null;
+      const extractPlacePhotos = (raw: unknown): string[] => {
+        if (!raw) return [];
         if (Array.isArray(raw)) {
-          const first = raw.find((item) => typeof item === "string" && item.startsWith("http"));
-          return (first as string) || null;
+          return raw.filter(
+            (item): item is string =>
+              typeof item === "string" && item.startsWith("http")
+          );
         }
         if (typeof raw === "string") {
           try {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) {
-              const first = parsed.find((item) => typeof item === "string" && item.startsWith("http"));
-              return (first as string) || null;
+              return parsed.filter(
+                (item): item is string =>
+                  typeof item === "string" && item.startsWith("http")
+              );
             }
           } catch {
-            if (raw.startsWith("http")) return raw;
+            if (raw.startsWith("http")) return [raw];
           }
         }
-        return null;
+        return [];
       };
 
       for (const t of showcaseTenants) {
         const profile = profileByTenant.get(t.id);
-        const firstPhoto = extractFirstPlacePhoto(profile?.place_photos);
+        const placePhotos = extractPlacePhotos(
+          profile?.place_photos ||
+            (t as any)?.photos ||
+            (t as any)?.google_photos
+        );
         const logoUrl =
-          profile?.logo_url || (t as any)?.logo_url || null;
-        const coverUrl =
-          (t as any)?.cover_image_url ||
-          profile?.cover_image_url ||
-          firstPhoto ||
+          profile?.logo_url ||
+          (t as any)?.logo_url ||
+          (t as any)?.avatar_url ||
+          profile?.avatar_url ||
           null;
+        const explicitCover =
+          (t as any)?.cover_image_url ||
+          (t as any)?.cover_url ||
+          (t as any)?.image_url ||
+          profile?.cover_image_url ||
+          profile?.cover_url ||
+          profile?.hero_image_url ||
+          null;
+        const fallbackPhoto =
+          placePhotos.find((p) => p !== logoUrl) || placePhotos[0] || null;
+        const coverUrl = explicitCover || fallbackPhoto || logoUrl || null;
 
-        const slugLower = (t.slug || "").toLowerCase();
-        if (slugLower === "matrixautocentro" || slugLower === "matrixautocenter") {
+        const identifier = `${t.slug || ""} ${t.name || ""}`.toLowerCase();
+        if (identifier.includes("matrix")) {
           caseMediaMap.matrix = {
             logoUrl: logoUrl || caseMediaMap.matrix.logoUrl,
             coverUrl: coverUrl || caseMediaMap.matrix.coverUrl,
           };
-        } else if (slugLower === "novohdenovo") {
-          caseMediaMap.novoh = { logoUrl, coverUrl };
+        } else if (identifier.includes("novoh")) {
+          caseMediaMap.novoh = {
+            logoUrl: logoUrl || caseMediaMap.novoh.logoUrl,
+            coverUrl: coverUrl || caseMediaMap.novoh.coverUrl,
+          };
         }
       }
     }
@@ -570,12 +593,12 @@ export default async function HomePage() {
                 >
                   <div>
                     {/* Banner de Capa Real da Fachada/Oficina */}
-                    <div className="relative h-28 w-full bg-gradient-to-r from-[#0F172A] via-[#132038] to-[#1E3A5F] overflow-hidden">
+                    <div className="relative h-36 w-full bg-gradient-to-r from-[#0F172A] via-[#132038] to-[#1E3A5F] overflow-hidden">
                       {bannerSrc ? (
                         <img
                           src={bannerSrc}
                           alt={`Fachada ${client.name}`}
-                          className="h-28 w-full object-cover"
+                          className="h-36 w-full object-cover"
                         />
                       ) : (
                         <div
@@ -603,10 +626,10 @@ export default async function HomePage() {
                             <img
                               src={avatarSrc}
                               alt={`Logo ${client.name}`}
-                              className="w-14 h-14 rounded-xl object-cover border border-slate-200 bg-white shadow-sm shrink-0 ring-2 ring-white"
+                              className="w-14 h-14 bg-white p-1 rounded-xl shadow-md border border-slate-200 object-contain shrink-0"
                             />
                           ) : (
-                            <div className="w-14 h-14 rounded-xl bg-[#0F172A] text-white font-black text-base flex items-center justify-center border border-slate-200 shadow-sm shrink-0 ring-2 ring-white">
+                            <div className="w-14 h-14 rounded-xl bg-[#0F172A] text-white font-black text-base flex items-center justify-center border border-slate-200 shadow-md shrink-0 ring-2 ring-white">
                               {client.initials}
                             </div>
                           )}
