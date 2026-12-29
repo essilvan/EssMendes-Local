@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
   try {
     const upstream = await fetch(parsed.toString(), {
       redirect: "follow",
+      signal: AbortSignal.timeout(10000),
       headers: {
         Accept: "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8",
       },
@@ -59,7 +60,21 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+    const contentLength = Number(upstream.headers.get("content-length") || 0);
+    if (contentLength > MAX_BYTES) {
+      return new Response("Imagem excede o tamanho máximo permitido.", {
+        status: 413,
+      });
+    }
+
     const buffer = await upstream.arrayBuffer();
+    if (buffer.byteLength > MAX_BYTES) {
+      return new Response("Imagem excede o tamanho máximo permitido.", {
+        status: 413,
+      });
+    }
+
     return new Response(buffer, {
       status: 200,
       headers: {

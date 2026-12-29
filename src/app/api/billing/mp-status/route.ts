@@ -111,11 +111,12 @@ async function handleStatusCheck(req: Request) {
 
     // Consulta EXCLUSIVAMENTE o status deste paymentId específico diretamente no Mercado Pago.
     // NUNCA aprova com base em tenant.setup_paid ou em pagamentos anteriores do banco.
+    // Confia APENAS no tenantId retornado nos metadados/external_reference oficiais do pagamento.
     const paymentInstance = new Payment(client);
     const payment = await paymentInstance.get({ id: cleanPaymentId });
     const mpStatus = String(payment?.status || "pending").toLowerCase();
     const info = resolveChargeInfo(payment);
-    const effectiveTenantId = info.tenantId || queryTenantId || null;
+    const effectiveTenantId = info.tenantId || null;
 
     if (mpStatus !== "approved") {
       return NextResponse.json({
@@ -154,7 +155,6 @@ async function handleStatusCheck(req: Request) {
 
       const updatePayload: Record<string, any> = {
         subscription_status: "active",
-        plan_tier: info.planTier || "pro",
         mp_payment_id: cleanPaymentId,
         current_period_end: expirationDate.toISOString(),
         subscription_expires_at: expirationDate.toISOString(),
@@ -162,8 +162,15 @@ async function handleStatusCheck(req: Request) {
         updated_at: now.toISOString(),
       };
 
-      if (info.chargeType === "monthly" && info.amount && info.amount > 0) {
-        updatePayload.monthly_fee_amount = info.amount;
+      if (info.planTier) {
+        updatePayload.plan_tier = info.planTier;
+      }
+
+      if (info.chargeType === "monthly") {
+        updatePayload.last_monthly_payment_at = now.toISOString();
+        if (info.amount && info.amount > 0) {
+          updatePayload.monthly_fee_amount = info.amount;
+        }
       }
 
       if (info.offerType) {
@@ -182,8 +189,17 @@ async function handleStatusCheck(req: Request) {
         .update(updatePayload)
         .eq("id", effectiveTenantId);
 
-      if (updateError && updateError.message?.includes("next_billing_date")) {
-        delete updatePayload.next_billing_date;
+      if (
+        updateError &&
+        (updateError.message?.includes("next_billing_date") ||
+          updateError.message?.includes("last_monthly_payment_at"))
+      ) {
+        if (updateError.message.includes("next_billing_date")) {
+          delete updatePayload.next_billing_date;
+        }
+        if (updateError.message.includes("last_monthly_payment_at")) {
+          delete updatePayload.last_monthly_payment_at;
+        }
         await supabase
           .from("tenants")
           .update(updatePayload)

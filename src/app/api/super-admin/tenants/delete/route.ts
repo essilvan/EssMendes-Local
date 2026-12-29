@@ -1,42 +1,18 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { createClient as createServerClient } from "@/lib/supabase/server";
-import { checkIsSuperAdmin } from "@/lib/supabase/tenant";
+import { requireSuperAdmin } from "@/lib/supabase/super-admin";
 
 export const dynamic = "force-dynamic";
 
 async function handleDeleteTenant(req: Request) {
   try {
-    // 1. Verificação de permissão do chamador (Super Admin)
-    try {
-      const serverSupabase = await createServerClient();
-      const {
-        data: { user: currentUser },
-      } = await serverSupabase.auth.getUser();
-
-      if (!currentUser && process.env.NODE_ENV !== "development") {
-        return NextResponse.json(
-          { success: false, error: "Acesso não autorizado. Faça login como Super Admin." },
-          { status: 401 }
-        );
-      }
-
-      if (currentUser && !checkIsSuperAdmin(currentUser) && process.env.NODE_ENV !== "development") {
-        const { data: profile } = await serverSupabase
-          .from("profiles")
-          .select("role")
-          .eq("id", currentUser.id)
-          .maybeSingle();
-
-        if (profile?.role !== "super_admin") {
-          return NextResponse.json(
-            { success: false, error: "Apenas Super Administradores podem excluir estabelecimentos." },
-            { status: 403 }
-          );
-        }
-      }
-    } catch (authErr) {
-      console.warn("[SuperAdmin Delete] Aviso na validação de sessão:", authErr);
+    // 1. Verificação obrigatória e fail-closed de Super Admin
+    const authCheck = await requireSuperAdmin();
+    if (!authCheck.authorized) {
+      return NextResponse.json(
+        { success: false, error: authCheck.error || "Acesso não autorizado." },
+        { status: authCheck.status }
+      );
     }
 
     // 2. Extração do tenantId do corpo da requisição ou query params

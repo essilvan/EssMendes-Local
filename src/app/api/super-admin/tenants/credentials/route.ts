@@ -1,10 +1,20 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { requireSuperAdmin } from '@/lib/supabase/super-admin';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
+    // 0. Verificação obrigatória e fail-closed de Super Admin
+    const authCheck = await requireSuperAdmin();
+    if (!authCheck.authorized) {
+      return NextResponse.json(
+        { error: authCheck.error || 'Acesso não autorizado.' },
+        { status: authCheck.status }
+      );
+    }
+
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
@@ -95,8 +105,21 @@ export async function POST(req: Request) {
           }
         }
 
-        // Se encontramos o usuário existente, atualiza a senha, confirma email e vincula metadados
+        // Se encontramos o usuário existente, impede sobrescrever contas super_admin e atualiza a senha
         if (authUserId) {
+          const { data: existingProfile } = await supabaseAdmin
+            .from('profiles')
+            .select('role')
+            .eq('id', authUserId)
+            .maybeSingle();
+
+          if (existingProfile?.role === 'super_admin') {
+            return NextResponse.json(
+              { error: 'Não é permitido redefinir credenciais de um Super Admin por esta rota.' },
+              { status: 403 }
+            );
+          }
+
           const { error: updateAuthErr } = await supabaseAdmin.auth.admin.updateUserById(
             authUserId,
             {

@@ -35,6 +35,7 @@ export async function POST(req: Request) {
         let tenantId = payment.metadata?.tenant_id ? String(payment.metadata.tenant_id) : "";
         let offerType: string | null = payment.metadata?.offer_type ? String(payment.metadata.offer_type) : null;
         let metaChargeType: string | null = payment.metadata?.charge_type ? String(payment.metadata.charge_type) : null;
+        let planTier: string | null = payment.metadata?.plan_tier ? String(payment.metadata.plan_tier) : null;
         let period: string | null = payment.metadata?.period ? String(payment.metadata.period) : null;
         let days = period === "yearly" ? 365 : 30;
 
@@ -45,6 +46,7 @@ export async function POST(req: Request) {
               tenantId = tenantId || parsed.tenantId;
               offerType = offerType || parsed.offerType || parsed.type || null;
               metaChargeType = metaChargeType || parsed.charge_type || null;
+              planTier = planTier || parsed.plan_tier || null;
               period = period || parsed.period || null;
               days = Number(parsed.days) || (period === "yearly" || offerType === "yearly" ? 365 : 30);
             } else if (!tenantId) {
@@ -81,13 +83,16 @@ export async function POST(req: Request) {
 
           const updatePayload: Record<string, any> = {
             subscription_status: "active",
-            plan_tier: "pro",
             mp_payment_id: String(id),
             current_period_end: expirationDate.toISOString(),
             subscription_expires_at: expirationDate.toISOString(),
             next_billing_date: expirationDate.toISOString(),
             updated_at: now.toISOString(),
           };
+
+          if (planTier) {
+            updatePayload.plan_tier = planTier;
+          }
 
           if (offerType) {
             updatePayload.subscription_plan = offerType;
@@ -105,6 +110,11 @@ export async function POST(req: Request) {
             updatePayload.setup_fee_paid = true;
             updatePayload.setup_paid_at = now.toISOString();
             updatePayload.subscription_starts_at = now.toISOString();
+          } else {
+            updatePayload.last_monthly_payment_at = now.toISOString();
+            if (payment.transaction_amount && Number(payment.transaction_amount) > 0) {
+              updatePayload.monthly_fee_amount = Number(payment.transaction_amount);
+            }
           }
 
           let { error: updateError } = await supabase
@@ -112,8 +122,17 @@ export async function POST(req: Request) {
             .update(updatePayload)
             .eq("id", tenantId);
 
-          if (updateError && updateError.message?.includes("next_billing_date")) {
-            delete updatePayload.next_billing_date;
+          if (
+            updateError &&
+            (updateError.message?.includes("next_billing_date") ||
+              updateError.message?.includes("last_monthly_payment_at"))
+          ) {
+            if (updateError.message.includes("next_billing_date")) {
+              delete updatePayload.next_billing_date;
+            }
+            if (updateError.message.includes("last_monthly_payment_at")) {
+              delete updatePayload.last_monthly_payment_at;
+            }
             const retryResult = await supabase
               .from("tenants")
               .update(updatePayload)

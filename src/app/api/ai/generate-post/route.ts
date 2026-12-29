@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import {
   generateLocalSeoPost,
   generatePostCoverImageAction,
@@ -32,6 +33,17 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 
 export async function POST(request: Request) {
   try {
+    const { data: authContext, error: authError } = await getAuthenticatedTenant();
+    if (authError || !authContext?.user) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Acesso não autorizado. Faça login para usar o gerador com IA.",
+        },
+        { status: 401 }
+      );
+    }
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(

@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedTenant } from "@/lib/supabase/tenant";
 import { revalidatePath } from "next/cache";
 
 export async function POST(req: NextRequest) {
   try {
+    const { data: authContext, error: authError } = await getAuthenticatedTenant();
+    if (authError || !authContext?.user) {
+      return NextResponse.json(
+        { success: false, error: "Acesso não autorizado. Faça login novamente." },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
     let { tenantId, googlePlaceId } = body;
 
@@ -13,6 +22,11 @@ export async function POST(req: NextRequest) {
       if (!googlePlaceId) {
         googlePlaceId = url.searchParams.get("googlePlaceId");
       }
+    }
+
+    // Isolamento multi-tenant: usuários comuns só podem sincronizar o próprio estabelecimento
+    if (!authContext.isSuperAdmin) {
+      tenantId = authContext.tenantId;
     }
 
     if (!tenantId) {

@@ -187,7 +187,13 @@ export async function POST(req: Request) {
       : "monthly_renewal";
     const selectedOffer = OFFERS_MAP[offerType];
 
-    let itemPrice = Number(body.amount) || Number(body.customAmount) || selectedOffer.unitPrice;
+    const isSuperAdminCaller = Boolean(authContext?.isSuperAdmin);
+    const superAdminCustomAmount =
+      isSuperAdminCaller && (Number(body.amount) > 0 || Number(body.customAmount) > 0)
+        ? Number(body.amount) || Number(body.customAmount)
+        : null;
+
+    let itemPrice = superAdminCustomAmount ?? selectedOffer.unitPrice;
     let itemTitle = body.description || selectedOffer.getTitle(tenantName);
     const diasVigencia = isYearly ? 365 : selectedOffer.days;
 
@@ -229,9 +235,10 @@ export async function POST(req: Request) {
       }
 
       const amount =
-        Number(body.amount) ||
-        Number(body.customAmount) ||
-        (tenantSetupFee !== null && tenantSetupFee !== undefined ? Number(tenantSetupFee) : 197.00);
+        superAdminCustomAmount ??
+        (tenantSetupFee !== null && tenantSetupFee !== undefined && Number(tenantSetupFee) > 0
+          ? Number(tenantSetupFee)
+          : 197.00);
       itemPrice = amount;
       if (!body.description) {
         itemTitle = `Taxa de Implantação e Otimização - ${tenantName}`;
@@ -273,7 +280,7 @@ export async function POST(req: Request) {
 
       const monthlyBase = Number(tenantMonthlyFee) || 97.00;
       const defaultYearly = monthlyBase * 10;
-      const amount = Number(body.amount) || Number(body.customAmount) || defaultYearly;
+      const amount = superAdminCustomAmount ?? defaultYearly;
       itemPrice = amount;
       if (!body.description) {
         itemTitle = `Plano Anual Vitrine EssMendes (R$ ${amount.toFixed(2).replace(".", ",")}) - ${tenantName}`;
@@ -326,8 +333,8 @@ export async function POST(req: Request) {
         completo: 197,
       };
       const amount = requestedPlanTier
-        ? Number(body.amount) || Number(body.customAmount) || planDefaultPrices[requestedPlanTier]
-        : Number(tenantMonthlyFee) || Number(body.customAmount) || Number(body.amount) || 97.00;
+        ? superAdminCustomAmount ?? planDefaultPrices[requestedPlanTier]
+        : superAdminCustomAmount ?? (Number(tenantMonthlyFee) > 0 ? Number(tenantMonthlyFee) : 97.00);
       itemPrice = amount;
       if (!body.description) {
         const planNameLabel = requestedPlanTier
@@ -335,6 +342,13 @@ export async function POST(req: Request) {
           : "Mensalidade Vitrine EssMendes";
         itemTitle = `${planNameLabel} (R$ ${amount.toFixed(2).replace(".", ",")}) - ${tenantName}`;
       }
+    }
+
+    if (!Number.isFinite(itemPrice) || itemPrice < 1) {
+      return NextResponse.json(
+        { error: "Valor da cobrança inválido." },
+        { status: 400 }
+      );
     }
 
     const isSetupOffer =

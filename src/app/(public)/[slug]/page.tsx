@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notFound, permanentRedirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -48,16 +49,11 @@ async function resolveTenantSlug(slugParam: string): Promise<string> {
 }
 
 /**
- * 1. Geração Dinâmica de Metadados SEO Local Avançado
+ * Busca deduplicada por requisição (React.cache) para evitar queries repetidas
+ * entre generateMetadata() e PublicTenantPage().
  */
-export async function generateMetadata({
-  params,
-}: PublicPageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const cleanSlug = await resolveTenantSlug(slug);
+const getCachedTenantBySlug = cache(async (cleanSlug: string) => {
   const supabase = createAdminClient();
-
-  // Busca flexível por slug ou custom_domain com select(*) seguro
   let { data: tenant } = await supabase
     .from("tenants")
     .select("*")
@@ -73,6 +69,44 @@ export async function generateMetadata({
     tenant = directRes.data;
   }
 
+  return tenant;
+});
+
+const getCachedTenantCoreData = cache(async (tenantId: string) => {
+  const supabase = createAdminClient();
+  const [profileRes, servicesRes, postsRes] = await Promise.all([
+    supabase
+      .from("tenant_profiles")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+    supabase
+      .from("services")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
+    supabase
+      .from("tenant_posts")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .order("created_at", { ascending: false })
+      .limit(24),
+  ]);
+
+  return { profileRes, servicesRes, postsRes };
+});
+
+/**
+ * 1. Geração Dinâmica de Metadados SEO Local Avançado
+ */
+export async function generateMetadata({
+  params,
+}: PublicPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const cleanSlug = await resolveTenantSlug(slug);
+  const tenant = await getCachedTenantBySlug(cleanSlug);
+
   if (!tenant) {
     return {
       title: "EssMendes Local | Agendamentos",
@@ -81,25 +115,8 @@ export async function generateMetadata({
     };
   }
 
-  const [profileRes, servicesRes, rawPostsRes] = await Promise.all([
-    supabase
-      .from("tenant_profiles")
-      .select("name, description, editorial_summary, logo_url, address, phone_whatsapp, phone, business_category, place_photos, cover_image_url")
-      .eq("tenant_id", tenant.id)
-      .maybeSingle(),
-    supabase
-      .from("services")
-      .select("name")
-      .eq("tenant_id", tenant.id)
-      .eq("is_active", true)
-      .limit(10),
-    supabase
-      .from("tenant_posts")
-      .select("tags, title")
-      .eq("tenant_id", tenant.id)
-      .eq("is_active", true)
-      .limit(5),
-  ]);
+  const { profileRes, servicesRes, postsRes: rawPostsRes } =
+    await getCachedTenantCoreData(tenant.id);
 
   const profile = profileRes.data;
   const services = servicesRes.data || [];
@@ -219,49 +236,22 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
   const cleanSlug = await resolveTenantSlug(slug);
   const supabase = createAdminClient();
 
-  // 2.1 Busca o tenant pelo slug ou custom_domain selecionando todas as colunas
-  let { data: tenant } = await supabase
-    .from("tenants")
-    .select("*")
-    .or(`slug.eq.${cleanSlug},custom_domain.eq.${cleanSlug}`)
-    .maybeSingle();
-
-  if (!tenant) {
-    const directRes = await supabase
-      .from("tenants")
-      .select("*")
-      .eq("slug", cleanSlug)
-      .maybeSingle();
-    tenant = directRes.data;
-  }
-
-  console.log("Dados do Tenant carregados:", { slug: cleanSlug, theme_niche: tenant?.theme_niche });
+  // 2.1 Busca deduplicada do tenant pelo slug ou custom_domain
+  const tenant = await getCachedTenantBySlug(cleanSlug);
 
   if (!tenant) {
     notFound();
   }
 
-  // 2.2 Fetch paralelo e resiliente de todas as tabelas filhas vinculadas ao tenant.id
+  // 2.2 Reaproveita dados core cacheados + busca paralela das demais tabelas filhas
   const [
-    profileRes,
-    servicesRes,
+    { profileRes, servicesRes, postsRes },
     portfolioRes,
     reviewsRes,
-    postsRes,
     productsRes,
     professionalsRes,
   ] = await Promise.all([
-    supabase
-      .from("tenant_profiles")
-      .select("*")
-      .eq("tenant_id", tenant.id)
-      .maybeSingle(),
-    supabase
-      .from("services")
-      .select("*")
-      .eq("tenant_id", tenant.id)
-      .eq("is_active", true)
-      .order("name", { ascending: true }),
+    getCachedTenantCoreData(tenant.id),
     supabase
       .from("portfolio_items")
       .select("*")
@@ -275,12 +265,6 @@ export default async function PublicTenantPage({ params }: PublicPageProps) {
       .eq("tenant_id", tenant.id)
       .eq("is_visible", true)
       .order("created_at", { ascending: false }),
-    supabase
-      .from("tenant_posts")
-      .select("*")
-      .eq("tenant_id", tenant.id)
-      .order("created_at", { ascending: false })
-      .limit(24),
     supabase
       .from("tenant_products")
       .select("*")
