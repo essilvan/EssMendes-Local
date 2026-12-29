@@ -1,27 +1,22 @@
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Sparkles,
-  CalendarCheck,
-  MessageCircle,
   CheckCircle2,
   ArrowRight,
-  ShieldCheck,
-  Clock,
   Globe,
   ExternalLink,
   HelpCircle,
-  CreditCard,
   QrCode,
-  Palette,
-  Layers,
   MapPin,
   Check,
   Zap,
-  Store,
   Minus,
   Info,
   Wrench,
+  Star,
+  TrendingUp,
 } from "lucide-react";
 import { PLAN_TIER_LIST, SETUP_FEE_NOTE } from "@/utils/plan-tiers";
 
@@ -40,12 +35,14 @@ export default async function HomePage() {
     loggedUser = null;
   }
 
-  const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    }).format(val);
-  };
+  const growthBars = [
+    { label: "Mês 1", height: "30%", value: "48" },
+    { label: "Mês 2", height: "42%", value: "74" },
+    { label: "Mês 3", height: "54%", value: "102" },
+    { label: "Mês 4", height: "68%", value: "139" },
+    { label: "Mês 5", height: "84%", value: "186" },
+    { label: "Mês 6", height: "100%", value: "248" },
+  ];
 
   const faqItems = [
     {
@@ -75,39 +72,47 @@ export default async function HomePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 selection:bg-teal-700 selection:text-white">
+    <div className="min-h-screen bg-white text-slate-900 selection:bg-[#1A73E8] selection:text-white">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-50 border-b border-slate-100 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 font-extrabold text-white shadow-xs">
-              EM
-            </div>
+      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+          <Link href="/" className="flex items-center gap-3">
+            <Image
+              src="/images/logo-essmendes.png"
+              alt="EssMendes Tecnologia"
+              width={120}
+              height={40}
+              priority
+              className="h-10 w-auto object-contain rounded-md shadow-xs"
+            />
             <div className="leading-none">
               <span className="text-base font-extrabold tracking-tight text-slate-900">
-                EssMendes <span className="text-teal-700">Local</span>
+                EssMendes <span className="text-[#1A73E8]">Local</span>
               </span>
-              <span className="block text-[10px] font-semibold text-slate-500">
-                SEO Local & Vitrines Inteligentes
+              <span className="block text-[10px] font-semibold text-slate-500 mt-0.5">
+                SEO Local &amp; Vitrines Inteligentes
               </span>
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-600">
-            <Link href="/diagnostico" className="text-teal-700 font-bold hover:underline flex items-center gap-1">
-              <Sparkles className="h-3 w-3 text-amber-500" />
+          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-700">
+            <Link
+              href="/diagnostico"
+              className="text-[#1A73E8] font-bold hover:underline flex items-center gap-1"
+            >
+              <Sparkles className="h-3 w-3 text-[#FBBC04]" />
               <span>Diagnóstico Grátis</span>
             </Link>
-            <a href="#recursos" className="hover:text-teal-700 transition">
+            <a href="#recursos" className="hover:text-[#1A73E8] transition">
               Recursos
             </a>
-            <a href="#como-funciona" className="hover:text-teal-700 transition">
+            <a href="#como-funciona" className="hover:text-[#1A73E8] transition">
               Como Funciona
             </a>
-            <a href="#planos" className="hover:text-teal-700 transition">
-              Planos & Preços
+            <a href="#planos" className="hover:text-[#1A73E8] transition">
+              Planos &amp; Preços
             </a>
-            <a href="#faq" className="hover:text-teal-700 transition">
+            <a href="#faq" className="hover:text-[#1A73E8] transition">
               Dúvidas Frequentes
             </a>
           </nav>
@@ -116,7 +121,7 @@ export default async function HomePage() {
             {loggedUser ? (
               <Link
                 href="/admin/dashboard"
-                className="inline-flex items-center gap-2 rounded-xl bg-teal-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-900 transition"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#1A73E8] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#1557B0] transition"
               >
                 <span>Acessar Painel</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -125,13 +130,13 @@ export default async function HomePage() {
               <>
                 <Link
                   href="/login"
-                  className="rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                  className="rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 hover:text-[#1A73E8] transition"
                 >
                   Entrar
                 </Link>
                 <Link
                   href="/diagnostico"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-900 transition"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A73E8] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#1557B0] transition"
                 >
                   <span>Diagnóstico Grátis</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -142,83 +147,221 @@ export default async function HomePage() {
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-teal-950 via-teal-900 to-teal-800 text-white pt-16 pb-24 px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-4xl text-center space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full bg-teal-800/80 px-4 py-1.5 text-xs font-semibold text-teal-200 ring-1 ring-white/15 backdrop-blur-xs">
-            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-            <span>Presença no Google Maps • Site Profissional • Pós-Venda via OS</span>
-          </div>
+      {/* Hero Section (2 Colunas no Desktop + Mini-Dashboard Google) */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#0F172A] via-[#132038] to-[#0B192C] text-white pt-14 pb-24 lg:pt-20 lg:pb-28 px-4 sm:px-6 lg:px-8">
+        {/* Pontos sutis de brilho no fundo (Azul Google + Verde Google) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[#4285F4]/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-[#34A853]/10 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/3 right-1/4 h-64 w-64 rounded-full bg-[#4285F4]/10 blur-3xl"
+        />
 
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight">
-            Coloque sua empresa no topo do Google e{" "}
-            <span className="text-teal-300 underline decoration-teal-500 underline-offset-8">
-              faça os clientes voltarem
-            </span>
-          </h1>
+        <div className="relative mx-auto max-w-6xl">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            {/* Coluna Esquerda (7 colunas): Mensagem + CTAs + Selos */}
+            <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
+              <div className="inline-flex items-center gap-2 rounded-full bg-[#4285F4]/15 px-4 py-1.5 text-xs font-semibold text-blue-100 ring-1 ring-[#4285F4]/35 backdrop-blur-xs">
+                <Sparkles className="h-3.5 w-3.5 text-[#FBBC04]" />
+                <span>Presença no Google Maps • Site Profissional • Pós-Venda via OS</span>
+              </div>
 
-          <p className="mx-auto max-w-2xl text-sm sm:text-base text-teal-100/90 leading-relaxed">
-            Unimos site profissional (oficinatec.com.br ou essmendes.com.br), otimização da ficha do Google, QR Code de avaliações e controle de OS com lembretes automáticos de revisão (troca de óleo, correia dentada e mais).
-          </p>
+              <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-[1.12]">
+                Coloque sua empresa no topo do Google e{" "}
+                <span className="bg-gradient-to-r from-[#4285F4] via-[#60A5FA] to-[#34A853] bg-clip-text text-transparent">
+                  faça os clientes voltarem
+                </span>
+              </h1>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-4">
-            <Link
-              href="/diagnostico"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-7 py-4 text-sm font-extrabold text-teal-950 shadow-xl hover:bg-teal-50 active:scale-[0.99] transition cursor-pointer"
-            >
-              <span>Solicitar Diagnóstico Grátis</span>
-              <ArrowRight className="h-4 w-4 text-teal-800" />
-            </Link>
+              <p className="mx-auto lg:mx-0 max-w-2xl text-sm sm:text-base text-slate-300 leading-relaxed">
+                Unimos site profissional (oficinatec.com.br ou essmendes.com.br), otimização da ficha do Google, QR Code de avaliações e controle de OS com lembretes automáticos de revisão (troca de óleo, correia dentada e mais).
+              </p>
 
-            <a
-              href="#planos"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-teal-300/40 bg-teal-800/60 px-5 py-4 text-sm font-bold text-teal-100 backdrop-blur-xs hover:bg-teal-700 transition"
-            >
-              <Zap className="h-4 w-4 text-amber-300" />
-              <span>Ver Planos &amp; Preços</span>
-            </a>
+              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
+                <Link
+                  href="/diagnostico"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-extrabold text-[#0F172A] shadow-xl hover:bg-blue-50 active:scale-[0.99] transition cursor-pointer"
+                >
+                  <span>Solicitar Diagnóstico Grátis</span>
+                  <ArrowRight className="h-4 w-4 text-[#1A73E8]" />
+                </Link>
 
-            <Link
-              href="https://matrixautocenter.oficinatec.com.br"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-4 text-sm font-bold text-white backdrop-blur-xs hover:bg-white/20 transition"
-            >
-              <Globe className="h-4 w-4 text-teal-300" />
-              <span>Ver Vitrine ao Vivo</span>
-              <ExternalLink className="h-3.5 w-3.5 opacity-70" />
-            </Link>
-          </div>
+                <a
+                  href="#planos"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3.5 text-sm font-bold text-white backdrop-blur-xs hover:bg-white/20 transition"
+                >
+                  <Zap className="h-4 w-4 text-[#FBBC04]" />
+                  <span>Ver Planos &amp; Preços</span>
+                </a>
 
-          {/* Trust Badges */}
-          <div className="pt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-teal-200/90 border-t border-white/10">
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <span>Site profissional pronto para o Google</span>
+                <Link
+                  href="https://matrixautocenter.oficinatec.com.br"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#4285F4]/35 bg-[#4285F4]/15 px-5 py-3.5 text-sm font-bold text-blue-100 backdrop-blur-xs hover:bg-[#4285F4]/25 transition"
+                >
+                  <Globe className="h-4 w-4 text-[#60A5FA]" />
+                  <span>Ver Vitrine ao Vivo</span>
+                  <ExternalLink className="h-3.5 w-3.5 opacity-75" />
+                </Link>
+              </div>
+
+              {/* 4 Selos Curtos */}
+              <div className="pt-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-200 border-t border-white/10">
+                <div className="flex items-center justify-center lg:justify-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-[#34A853] shrink-0" />
+                  <span>Site profissional pronto para o Google</span>
+                </div>
+                <div className="flex items-center justify-center lg:justify-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-[#34A853] shrink-0" />
+                  <span>Display de QR Code para Avaliações 5★</span>
+                </div>
+                <div className="flex items-center justify-center lg:justify-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-[#34A853] shrink-0" />
+                  <span>Posts e SEO Local otimizados</span>
+                </div>
+                <div className="flex items-center justify-center lg:justify-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-[#34A853] shrink-0" />
+                  <span>Lembretes de Revisão via OS no WhatsApp</span>
+                </div>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <span>Display de QR Code para Avaliações 5★</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <span>Posts e SEO Local otimizados</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <span>Lembretes de Revisão via OS no WhatsApp</span>
+
+            {/* Coluna Direita (5 colunas): Mini-Dashboard de Resultado Google */}
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl bg-slate-900/80 border border-slate-700/80 p-5 sm:p-6 shadow-2xl backdrop-blur-md space-y-5">
+                {/* Topo do Card */}
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EA4335]/15 border border-[#EA4335]/30 shrink-0">
+                      <MapPin className="h-4 w-4 text-[#EA4335]" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        Desempenho Local
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Últimos 30 dias · Google Maps
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#34A853]/15 border border-[#34A853]/35 px-2.5 py-1 text-[11px] font-bold text-[#34A853] whitespace-nowrap shrink-0">
+                    <TrendingUp className="h-3 w-3" />
+                    <span>↑ Top 3 no Maps</span>
+                  </span>
+                </div>
+
+                {/* Gráfico de Barras de Crescimento */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-300">
+                      Cliques no WhatsApp &amp; Visitas
+                    </span>
+                    <span className="text-xs font-extrabold text-[#34A853]">
+                      +142% crescimento
+                    </span>
+                  </div>
+
+                  <div className="relative rounded-xl bg-slate-950/60 border border-slate-800/80 p-4 pt-6">
+                    {/* Linhas de grade sutis */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-4 top-6 bottom-8 flex flex-col justify-between"
+                    >
+                      <div className="border-t border-dashed border-slate-800/90" />
+                      <div className="border-t border-dashed border-slate-800/90" />
+                      <div className="border-t border-dashed border-slate-800/90" />
+                    </div>
+
+                    {/* 6 Barras Crescentes em Gradiente Azul -> Verde */}
+                    <div className="relative grid grid-cols-6 gap-2.5 items-end h-36">
+                      {growthBars.map((bar, index) => (
+                        <div
+                          key={bar.label}
+                          className="flex flex-col items-center justify-end h-full gap-1.5"
+                        >
+                          <span className="text-[10px] font-bold text-slate-300">
+                            {bar.value}
+                          </span>
+                          <div className="w-full flex-1 flex items-end">
+                            <div
+                              style={{ height: bar.height }}
+                              className={`w-full rounded-t-lg transition-all ${
+                                index === growthBars.length - 1
+                                  ? "bg-gradient-to-t from-[#4285F4] via-[#34A853] to-[#4ADE80] shadow-lg shadow-[#34A853]/25 ring-1 ring-[#34A853]/50"
+                                  : "bg-gradient-to-t from-[#4285F4] to-[#34A853]/90 opacity-90"
+                              }`}
+                            />
+                          </div>
+                          <span className="text-[10px] font-medium text-slate-400">
+                            {bar.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3 Mini-KPIs na Base do Card */}
+                <div className="grid grid-cols-3 gap-2.5 pt-1">
+                  <div className="rounded-xl bg-slate-800/70 border border-slate-700/70 p-3 text-center space-y-1">
+                    <div className="flex items-center justify-center gap-1">
+                      <span className="text-lg font-black text-white leading-none">
+                        4.9
+                      </span>
+                      <Star className="h-4 w-4 fill-[#FBBC04] text-[#FBBC04]" />
+                    </div>
+                    <div className="flex items-center justify-center gap-0.5 text-[9px] text-[#FBBC04]">
+                      <span>★★★★★</span>
+                    </div>
+                    <p className="text-[10px] font-semibold text-slate-300">
+                      Avaliações
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-800/70 border border-slate-700/70 p-3 text-center space-y-1">
+                    <p className="text-lg font-black text-[#34A853] leading-none">
+                      +184%
+                    </p>
+                    <p className="text-[9px] font-semibold text-emerald-300/80">
+                      Google Maps
+                    </p>
+                    <p className="text-[10px] font-semibold text-slate-300">
+                      Visitas no Perfil
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-800/70 border border-slate-700/70 p-3 text-center space-y-1">
+                    <p className="text-lg font-black text-[#60A5FA] leading-none">
+                      28
+                    </p>
+                    <p className="text-[9px] font-semibold text-blue-300/80">
+                      Via WhatsApp
+                    </p>
+                    <p className="text-[10px] font-semibold text-slate-300">
+                      Lembretes de OS
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* Seção de Recursos - 4 Cards */}
-      <section id="recursos" className="mx-auto max-w-6xl -mt-10 px-4 sm:px-6">
+      <section id="recursos" className="relative z-10 mx-auto max-w-6xl -mt-10 px-4 sm:px-6">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {/* Card 1: Site Profissional & SEO Local */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-teal-400 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-[#4285F4] hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
             <div className="space-y-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#1A73E8]">
                 <Globe className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 leading-snug">
@@ -228,16 +371,16 @@ export default async function HomePage() {
                 Vitrine rápida e otimizada (<strong>oficinatec.com.br</strong> ou <strong>essmendes.com.br</strong>) com seus serviços, endereço, avaliações reais do Google e botão direto para o WhatsApp.
               </p>
             </div>
-            <div className="pt-2 text-[11px] font-semibold text-teal-700 flex items-center gap-1">
+            <div className="pt-2 text-[11px] font-semibold text-[#1A73E8] flex items-center gap-1">
               <span>Pronto para o Google</span>
               <Check className="h-3 w-3" />
             </div>
           </div>
 
           {/* Card 2: Histórico de OS & Lembretes de Revisão */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-teal-400 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-[#FBBC04] hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
             <div className="space-y-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
                 <Wrench className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 leading-snug">
@@ -254,9 +397,9 @@ export default async function HomePage() {
           </div>
 
           {/* Card 3: Display de QR Code & Avaliações Google */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-teal-400 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-[#34A853] hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
             <div className="space-y-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-[#34A853]">
                 <QrCode className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 leading-snug">
@@ -266,16 +409,16 @@ export default async function HomePage() {
                 Gere plaquinhas/displays profissionais com <strong>QR Code real e a logo da sua empresa</strong> para o balcão, além de mensagens prontas para pedir avaliações via OS.
               </p>
             </div>
-            <div className="pt-2 text-[11px] font-semibold text-blue-700 flex items-center gap-1">
+            <div className="pt-2 text-[11px] font-semibold text-[#34A853] flex items-center gap-1">
               <span>Mais Avaliações 5★</span>
               <Check className="h-3 w-3" />
             </div>
           </div>
 
           {/* Card 4: Posts & Gestão do Perfil no Google */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-teal-400 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:border-[#EA4335]/60 hover:shadow-md transition space-y-3.5 flex flex-col justify-between">
             <div className="space-y-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-[#EA4335]">
                 <MapPin className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 leading-snug">
@@ -285,7 +428,7 @@ export default async function HomePage() {
                 Mantenha sua ficha sempre ativa com <strong>postagens otimizadas por palavra-chave</strong>, atualização de fotos, respostas às avaliações e relatório mensal.
               </p>
             </div>
-            <div className="pt-2 text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
+            <div className="pt-2 text-[11px] font-semibold text-[#EA4335] flex items-center gap-1">
               <span>Ranking Local</span>
               <Check className="h-3 w-3" />
             </div>
@@ -297,7 +440,7 @@ export default async function HomePage() {
       <section id="como-funciona" className="py-20 px-4 sm:px-6 bg-slate-50 mt-16 border-y border-slate-200/60">
         <div className="mx-auto max-w-5xl space-y-12">
           <div className="text-center space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-teal-700">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#1A73E8]">
               Passo a Passo Descomplicado
             </h2>
             <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
@@ -310,7 +453,7 @@ export default async function HomePage() {
 
           <div className="grid gap-8 md:grid-cols-3">
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 text-xs font-black text-white">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1A73E8] text-xs font-black text-white">
                 1
               </span>
               <h4 className="text-sm font-bold text-slate-900">Diagnóstico e Implantação</h4>
@@ -320,7 +463,7 @@ export default async function HomePage() {
             </div>
 
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 text-xs font-black text-white">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#34A853] text-xs font-black text-white">
                 2
               </span>
               <h4 className="text-sm font-bold text-slate-900">QR Code e Pós-Venda</h4>
@@ -330,7 +473,7 @@ export default async function HomePage() {
             </div>
 
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 text-xs font-black text-white">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0F172A] text-xs font-black text-[#FBBC04]">
                 3
               </span>
               <h4 className="text-sm font-bold text-slate-900">Crescimento Contínuo</h4>
@@ -346,8 +489,8 @@ export default async function HomePage() {
       <section id="planos" className="py-20 px-4 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-10">
           <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800 border border-teal-200/60">
-              <Zap className="h-3.5 w-3.5 text-amber-500" />
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-[#1A73E8] border border-blue-200/70">
+              <Zap className="h-3.5 w-3.5 text-[#FBBC04]" />
               <span>Planos Sob Medida para Negócios Locais</span>
             </div>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 pt-1">
@@ -366,14 +509,14 @@ export default async function HomePage() {
                   key={plan.id}
                   className={`relative rounded-2xl p-7 space-y-6 flex flex-col justify-between transition ${
                     isRecommended
-                      ? "border-2 border-teal-600 bg-white shadow-xl ring-4 ring-teal-600/10"
+                      ? "border-2 border-[#1A73E8] bg-white shadow-xl ring-4 ring-[#1A73E8]/10"
                       : "border border-slate-200 bg-white shadow-md"
                   }`}
                 >
                   {isRecommended && (
                     <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-teal-800 px-3.5 py-1 text-xs font-bold text-white shadow-sm whitespace-nowrap">
-                        <Sparkles className="h-3 w-3 text-amber-300" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#1A73E8] px-3.5 py-1 text-xs font-bold text-white shadow-sm whitespace-nowrap">
+                        <Sparkles className="h-3 w-3 text-[#FBBC04]" />
                         <span>{plan.badge || "Mais Recomendado"}</span>
                       </span>
                     </div>
@@ -396,7 +539,7 @@ export default async function HomePage() {
                         </span>
                         <span className="text-xs text-slate-500"> / mês</span>
                       </div>
-                      <p className="text-[11px] text-teal-700 font-semibold mt-1">
+                      <p className="text-[11px] text-[#1A73E8] font-semibold mt-1">
                         Posts no Google: {plan.postsLabel}
                       </p>
                     </div>
@@ -418,13 +561,13 @@ export default async function HomePage() {
                             {feat.status === "included" ? (
                               <CheckCircle2
                                 className={`h-4 w-4 shrink-0 mt-0.5 ${
-                                  isRecommended ? "text-teal-600" : "text-emerald-600"
+                                  isRecommended ? "text-[#1A73E8]" : "text-[#34A853]"
                                 }`}
                               />
                             ) : feat.status === "excluded" ? (
                               <Minus className="h-4 w-4 shrink-0 mt-0.5 text-slate-300" />
                             ) : (
-                              <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
+                              <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#FBBC04]" />
                             )}
                             <span>
                               {feat.text}
@@ -448,8 +591,8 @@ export default async function HomePage() {
                       href={`/register?plan=${plan.id}`}
                       className={`flex items-center justify-center gap-2 w-full text-center rounded-xl py-3.5 px-4 text-sm font-bold shadow-md active:scale-[0.99] transition cursor-pointer ${
                         isRecommended
-                          ? "bg-teal-800 hover:bg-teal-900 text-white"
-                          : "bg-slate-900 hover:bg-slate-800 text-white"
+                          ? "bg-[#1A73E8] hover:bg-[#1557B0] text-white"
+                          : "bg-[#0F172A] hover:bg-slate-800 text-white"
                       }`}
                     >
                       <span>
@@ -474,7 +617,7 @@ export default async function HomePage() {
       <section id="faq" className="py-20 px-4 sm:px-6 bg-slate-50 border-t border-slate-200/60">
         <div className="mx-auto max-w-4xl space-y-10">
           <div className="text-center space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-teal-700">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#1A73E8]">
               Tire Suas Dúvidas
             </h2>
             <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
@@ -492,7 +635,7 @@ export default async function HomePage() {
                 className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs space-y-2"
               >
                 <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <HelpCircle className="h-4 w-4 text-teal-700 shrink-0" />
+                  <HelpCircle className="h-4 w-4 text-[#1A73E8] shrink-0" />
                   <span>{item.q}</span>
                 </h4>
                 <p className="text-xs text-slate-600 leading-relaxed pl-6">
@@ -505,40 +648,53 @@ export default async function HomePage() {
       </section>
 
       {/* Final CTA Banner */}
-      <section className="bg-gradient-to-r from-teal-950 via-teal-900 to-teal-800 text-white py-16 px-4 sm:px-6 text-center">
-        <div className="mx-auto max-w-3xl space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-semibold text-teal-200">
-            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#0F172A] via-[#132038] to-[#0B192C] text-white py-16 px-4 sm:px-6 text-center">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 right-1/4 h-72 w-72 rounded-full bg-[#4285F4]/15 blur-3xl"
+        />
+        <div className="relative mx-auto max-w-3xl space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#4285F4]/15 border border-[#4285F4]/35 px-3.5 py-1 text-xs font-semibold text-blue-100">
+            <Sparkles className="h-3.5 w-3.5 text-[#FBBC04]" />
             <span>Sem burocracia • Atendimento direto no WhatsApp</span>
           </div>
           <h2 className="text-2xl sm:text-4xl font-extrabold">
             Pronto para colocar sua empresa no topo do Google?
           </h2>
-          <p className="text-xs sm:text-sm text-teal-100/90 max-w-xl mx-auto">
+          <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto">
             Solicite um diagnóstico gratuito da sua ficha e descubra o que falta para atrair mais clientes na sua região.
           </p>
           <div className="pt-2">
             <Link
               href="/diagnostico"
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-8 py-4 text-sm font-extrabold text-teal-950 shadow-xl hover:bg-teal-50 active:scale-[0.99] transition cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-white px-8 py-4 text-sm font-extrabold text-[#0F172A] shadow-xl hover:bg-blue-50 active:scale-[0.99] transition cursor-pointer"
             >
               <span>Solicitar Diagnóstico Grátis</span>
-              <ArrowRight className="h-4 w-4 text-teal-800" />
+              <ArrowRight className="h-4 w-4 text-[#1A73E8]" />
             </Link>
           </div>
         </div>
       </section>
 
       {/* Rodapé Institucional */}
-      <footer className="border-t border-slate-200 bg-slate-900 text-slate-400 py-12 px-4 sm:px-6 text-xs">
+      <footer className="border-t border-slate-800 bg-[#0B1120] text-slate-400 py-12 px-4 sm:px-6 text-xs">
         <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="space-y-1 text-center sm:text-left">
-            <span className="text-sm font-bold text-white block">
-              EssMendes Local
-            </span>
-            <p className="text-slate-400 text-[11px]">
-              Plataforma de presença digital, SEO local e agendamentos inteligentes para negócios locais.
-            </p>
+          <div className="flex flex-col sm:flex-row items-center gap-3 text-center sm:text-left">
+            <Image
+              src="/images/logo-essmendes.png"
+              alt="EssMendes Tecnologia"
+              width={120}
+              height={40}
+              className="h-10 w-auto object-contain rounded-md"
+            />
+            <div className="space-y-0.5">
+              <span className="text-sm font-bold text-white block">
+                EssMendes <span className="text-[#60A5FA]">Local</span>
+              </span>
+              <p className="text-slate-400 text-[11px]">
+                SEO Local, Vitrines Profissionais e Pós-Venda via OS para negócios locais.
+              </p>
+            </div>
           </div>
 
           <div className="text-center sm:text-right text-[11px] text-slate-400 space-y-1">
