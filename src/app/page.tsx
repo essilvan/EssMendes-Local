@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -34,6 +35,111 @@ export default async function HomePage() {
   } catch {
     loggedUser = null;
   }
+
+  // Busca fotos reais (logo e capa/fachada) dos casos reais no Supabase
+  type CaseMedia = { logoUrl: string | null; coverUrl: string | null };
+  const caseMediaMap: Record<"matrix" | "novoh", CaseMedia> = {
+    matrix: { logoUrl: null, coverUrl: null },
+    novoh: { logoUrl: null, coverUrl: null },
+  };
+
+  try {
+    const adminSupabase = createAdminClient();
+    const { data: showcaseTenants } = await adminSupabase
+      .from("tenants")
+      .select("*")
+      .in("slug", ["matrixautocentro", "matrixautocenter", "novohdenovo"]);
+
+    if (showcaseTenants && showcaseTenants.length > 0) {
+      const tenantIds = showcaseTenants.map((t) => t.id);
+      const { data: showcaseProfiles } = await adminSupabase
+        .from("tenant_profiles")
+        .select("tenant_id, logo_url, cover_image_url, place_photos")
+        .in("tenant_id", tenantIds);
+
+      const profileByTenant = new Map<string, any>();
+      for (const p of showcaseProfiles || []) {
+        profileByTenant.set(p.tenant_id, p);
+      }
+
+      const extractFirstPlacePhoto = (raw: unknown): string | null => {
+        if (!raw) return null;
+        if (Array.isArray(raw)) {
+          const first = raw.find((item) => typeof item === "string" && item.startsWith("http"));
+          return (first as string) || null;
+        }
+        if (typeof raw === "string") {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              const first = parsed.find((item) => typeof item === "string" && item.startsWith("http"));
+              return (first as string) || null;
+            }
+          } catch {
+            if (raw.startsWith("http")) return raw;
+          }
+        }
+        return null;
+      };
+
+      for (const t of showcaseTenants) {
+        const profile = profileByTenant.get(t.id);
+        const firstPhoto = extractFirstPlacePhoto(profile?.place_photos);
+        const logoUrl =
+          profile?.logo_url || (t as any)?.logo_url || null;
+        const coverUrl =
+          (t as any)?.cover_image_url ||
+          profile?.cover_image_url ||
+          firstPhoto ||
+          null;
+
+        const slugLower = (t.slug || "").toLowerCase();
+        if (slugLower === "matrixautocentro" || slugLower === "matrixautocenter") {
+          caseMediaMap.matrix = {
+            logoUrl: logoUrl || caseMediaMap.matrix.logoUrl,
+            coverUrl: coverUrl || caseMediaMap.matrix.coverUrl,
+          };
+        } else if (slugLower === "novohdenovo") {
+          caseMediaMap.novoh = { logoUrl, coverUrl };
+        }
+      }
+    }
+  } catch {
+    // Mantém fallback elegante com iniciais caso o banco não esteja acessível
+  }
+
+  const realCases = [
+    {
+      key: "matrix" as const,
+      name: "Matrix Auto Centro",
+      initials: "MA",
+      badge: "Oficina Mecânica · Núcleo Bandeirante, DF",
+      status: "✓ Perfil Otimizado (Informações Completas)",
+      description:
+        "Gestão da ficha no Google, site profissional em oficinatec.com.br, otimização de serviços e posicionamento local no Núcleo Bandeirante.",
+      interactions: "370",
+      rating: "4,3",
+      reviews: "32",
+      domainLabel: "matrixautocentro.oficinatec.com.br",
+      url: "https://matrixautocentro.oficinatec.com.br/",
+      media: caseMediaMap.matrix,
+    },
+    {
+      key: "novoh" as const,
+      name: "Novoh de Novo Embreagens e Direção",
+      initials: "NN",
+      badge: "Especializada · Taguatinga Norte, DF",
+      status: "✓ Perfil Otimizado (Informações Completas)",
+      description:
+        "Otimização completa para buscas de embreagem e direção, site oficial em oficinatec.com.br e gestão contínua de presença no Google.",
+      interactions: "647",
+      rating: "4,3",
+      reviews: "51",
+      domainLabel: "novohdenovo.oficinatec.com.br",
+      url: "https://novohdenovo.oficinatec.com.br/",
+      media: caseMediaMap.novoh,
+    },
+  ];
 
   const growthBars = [
     { label: "Mês 1", height: "30%", value: "48" },
@@ -453,153 +559,127 @@ export default async function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Card 1 — Matrix Auto Centro */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 shadow-sm hover:border-[#4285F4]/60 hover:shadow-md transition flex flex-col justify-between space-y-6">
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700">
-                    <MapPin className="h-3 w-3 text-[#EA4335]" />
-                    <span>Oficina Mecânica · Núcleo Bandeirante, DF</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-[#34A853]">
-                    <span>✓ Perfil Otimizado (Informações Completas)</span>
-                  </span>
-                </div>
+            {realCases.map((client) => {
+              const avatarSrc = client.media.logoUrl || client.media.coverUrl;
+              const bannerSrc = client.media.coverUrl;
 
-                <div>
-                  <h3 className="text-xl font-extrabold text-slate-900">
-                    Matrix Auto Centro
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-2">
-                    Gestão da ficha no Google, site profissional em oficinatec.com.br, otimização de serviços e posicionamento local no Núcleo Bandeirante.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 pt-1">
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
-                    <p className="text-xl sm:text-2xl font-black text-[#1A73E8] leading-none">
-                      370
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-600 leading-tight">
-                      Interações no Google
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
-                    <div className="flex items-center justify-center gap-1">
-                      <span className="text-xl sm:text-2xl font-black text-slate-900 leading-none">
-                        4,3
-                      </span>
-                      <Star className="h-4 w-4 fill-[#FBBC04] text-[#FBBC04]" />
-                    </div>
-                    <p className="text-[10px] tracking-tight text-[#FBBC04] leading-none">
-                      ★★★★★
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-600 leading-tight">
-                      Nota no Google
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
-                    <p className="text-xl sm:text-2xl font-black text-[#34A853] leading-none">
-                      32
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-600 leading-tight">
-                      Avaliações reais
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-400">
-                  matrixautocentro.oficinatec.com.br
-                </span>
-                <a
-                  href="https://matrixautocentro.oficinatec.com.br/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 hover:bg-[#1A73E8] px-3.5 py-2 text-xs font-bold text-[#1A73E8] hover:text-white transition"
+              return (
+                <div
+                  key={client.key}
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-[#4285F4]/60 hover:shadow-md transition flex flex-col justify-between"
                 >
-                  <span>Ver Vitrine ao Vivo</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </a>
-              </div>
-            </div>
-
-            {/* Card 2 — Novoh de Novo Embreagens e Direção */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 shadow-sm hover:border-[#4285F4]/60 hover:shadow-md transition flex flex-col justify-between space-y-6">
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700">
-                    <MapPin className="h-3 w-3 text-[#EA4335]" />
-                    <span>Especializada · Taguatinga Norte, DF</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-[#34A853]">
-                    <span>✓ Perfil Otimizado (Informações Completas)</span>
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="text-xl font-extrabold text-slate-900">
-                    Novoh de Novo Embreagens e Direção
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-2">
-                    Otimização completa para buscas de embreagem e direção, site oficial em oficinatec.com.br e gestão contínua de presença no Google.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 pt-1">
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
-                    <p className="text-xl sm:text-2xl font-black text-[#1A73E8] leading-none">
-                      647
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-600 leading-tight">
-                      Interações no Google
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
-                    <div className="flex items-center justify-center gap-1">
-                      <span className="text-xl sm:text-2xl font-black text-slate-900 leading-none">
-                        4,3
-                      </span>
-                      <Star className="h-4 w-4 fill-[#FBBC04] text-[#FBBC04]" />
+                  <div>
+                    {/* Banner de Capa Real da Fachada/Oficina */}
+                    <div className="relative h-28 w-full bg-gradient-to-r from-[#0F172A] via-[#132038] to-[#1E3A5F] overflow-hidden">
+                      {bannerSrc ? (
+                        <img
+                          src={bannerSrc}
+                          alt={`Fachada ${client.name}`}
+                          className="h-28 w-full object-cover"
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(66,133,244,0.28),transparent_60%)]"
+                        />
+                      )}
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent"
+                      />
+                      <div className="absolute top-3 left-3">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 backdrop-blur-xs px-3 py-1 text-[11px] font-bold text-white border border-white/15">
+                          <MapPin className="h-3 w-3 text-[#EA4335]" />
+                          <span>{client.badge}</span>
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-[10px] tracking-tight text-[#FBBC04] leading-none">
-                      ★★★★★
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-600 leading-tight">
-                      Nota no Google
-                    </p>
+
+                    {/* Conteúdo do Card com Logo Sobreposta */}
+                    <div className="p-6 sm:p-7 pt-0 space-y-4">
+                      <div className="flex items-end justify-between gap-3 -mt-7 relative z-10">
+                        <div className="flex items-end gap-3.5 min-w-0">
+                          {avatarSrc ? (
+                            <img
+                              src={avatarSrc}
+                              alt={`Logo ${client.name}`}
+                              className="w-14 h-14 rounded-xl object-cover border border-slate-200 bg-white shadow-sm shrink-0 ring-2 ring-white"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-xl bg-[#0F172A] text-white font-black text-base flex items-center justify-center border border-slate-200 shadow-sm shrink-0 ring-2 ring-white">
+                              {client.initials}
+                            </div>
+                          )}
+                        </div>
+
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-[#34A853] shrink-0">
+                          <span>{client.status}</span>
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 className="text-xl font-extrabold text-slate-900 leading-snug">
+                          {client.name}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-1.5">
+                          {client.description}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-3 pt-1">
+                        <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
+                          <p className="text-xl sm:text-2xl font-black text-[#1A73E8] leading-none">
+                            {client.interactions}
+                          </p>
+                          <p className="text-[11px] font-medium text-slate-600 leading-tight">
+                            Interações no Google
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
+                          <div className="flex items-center justify-center gap-1">
+                            <span className="text-xl sm:text-2xl font-black text-slate-900 leading-none">
+                              {client.rating}
+                            </span>
+                            <Star className="h-4 w-4 fill-[#FBBC04] text-[#FBBC04]" />
+                          </div>
+                          <p className="text-[10px] tracking-tight text-[#FBBC04] leading-none">
+                            ★★★★★
+                          </p>
+                          <p className="text-[11px] font-medium text-slate-600 leading-tight">
+                            Nota no Google
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
+                          <p className="text-xl sm:text-2xl font-black text-[#34A853] leading-none">
+                            {client.reviews}
+                          </p>
+                          <p className="text-[11px] font-medium text-slate-600 leading-tight">
+                            Avaliações reais
+                          </p>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 text-center space-y-1">
-                    <p className="text-xl sm:text-2xl font-black text-[#34A853] leading-none">
-                      51
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-600 leading-tight">
-                      Avaliações reais
-                    </p>
+                  <div className="px-6 sm:px-7 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/40">
+                    <span className="text-[11px] font-semibold text-slate-400 truncate">
+                      {client.domainLabel}
+                    </span>
+                    <a
+                      href={client.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 hover:bg-[#1A73E8] px-3.5 py-2 text-xs font-bold text-[#1A73E8] hover:text-white transition shrink-0"
+                    >
+                      <span>Ver Vitrine ao Vivo</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </a>
                   </div>
                 </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-400">
-                  novohdenovo.oficinatec.com.br
-                </span>
-                <a
-                  href="https://novohdenovo.oficinatec.com.br/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 hover:bg-[#1A73E8] px-3.5 py-2 text-xs font-bold text-[#1A73E8] hover:text-white transition"
-                >
-                  <span>Ver Vitrine ao Vivo</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </a>
-              </div>
-            </div>
+              );
+            })}
           </div>
 
           <p className="text-center text-xs text-slate-500 flex items-center justify-center gap-1.5">
