@@ -56,9 +56,9 @@ export default async function SuperAdminDiagnosticoPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 print:min-h-0 print:bg-white print:p-0">
+      <div className="mx-auto max-w-7xl space-y-6 print:max-w-none print:space-y-0">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4 print:hidden">
           <Link href="/super-admin" className="inline-flex items-center gap-3">
             <Image
               src="/images/logo-essmendes.png"

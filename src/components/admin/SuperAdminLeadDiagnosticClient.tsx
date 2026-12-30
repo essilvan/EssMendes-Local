@@ -16,6 +16,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Printer,
   Search,
   Sparkles,
   Star,
@@ -466,10 +467,38 @@ export function SuperAdminLeadDiagnosticClient() {
       ? "bg-amber-500"
       : "bg-red-500";
 
+  const analysisDateLabel = useMemo(() => {
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(new Date());
+  }, [lead]);
+
+  const handlePrintPdf = () => {
+    if (typeof window !== "undefined") {
+      window.print();
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Cabeçalho + Formulário de Busca */}
-      <div className="rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-6 sm:p-8 text-white shadow-xl space-y-5">
+    <div className="space-y-6 print:space-y-4">
+      <style>{`
+        @page {
+          size: A4;
+          margin: 12mm;
+        }
+        @media print {
+          html, body {
+            background: #ffffff !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+        }
+      `}</style>
+
+      {/* Cabeçalho + Formulário de Busca (oculto na impressão) */}
+      <div className="rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-6 sm:p-8 text-white shadow-xl space-y-5 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 px-3 py-1 text-[11px] font-bold text-indigo-200">
@@ -526,11 +555,45 @@ export function SuperAdminLeadDiagnosticClient() {
 
       {/* Resultado do Diagnóstico */}
       {lead && evaluation && (
-        <div className="space-y-6">
+        <div
+          className="space-y-6 print:space-y-4"
+          style={{
+            WebkitPrintColorAdjust: "exact",
+            printColorAdjust: "exact",
+          }}
+        >
+          {/* Cabeçalho Profissional Exclusivo do PDF */}
+          <div className="hidden print:flex items-center justify-between gap-4 border-b-2 border-slate-900 pb-3">
+            <div className="flex items-center gap-3">
+              <img
+                src="/images/logo-essmendes.png"
+                alt="EssMendes Tecnologia"
+                className="h-11 w-auto object-contain rounded-md"
+              />
+              <div>
+                <p className="text-base font-black text-slate-900 leading-tight">
+                  Diagnóstico de Presença no Google Maps
+                </p>
+                <p className="text-[11px] font-semibold text-slate-500">
+                  EssMendes Tecnologia · SEO Local &amp; Vitrines Inteligentes
+                </p>
+              </div>
+            </div>
+
+            <div className="text-right">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Data da análise
+              </p>
+              <p className="text-xs font-extrabold text-slate-900">
+                {analysisDateLabel}
+              </p>
+            </div>
+          </div>
+
           {/* Card Principal: Resumo + Pontuação 0 a 100 */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-slate-100 pb-6">
-              <div className="space-y-2">
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-6 print:rounded-none print:border-0 print:p-0 print:shadow-none print:space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-slate-100 pb-6 print:flex-row print:items-center print:gap-4 print:pb-4">
+              <div className="space-y-2 print:space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {lead.primaryCategory && (
                     <span className="inline-flex items-center rounded-full bg-indigo-50 border border-indigo-200 px-3 py-0.5 text-[11px] font-bold text-indigo-700">
@@ -542,18 +605,18 @@ export function SuperAdminLeadDiagnosticClient() {
                   </span>
                 </div>
 
-                <h2 className="text-2xl font-black text-slate-900">
+                <h2 className="text-2xl font-black text-slate-900 print:text-xl">
                   {lead.name}
                 </h2>
 
                 {lead.formattedAddress && (
-                  <p className="text-xs sm:text-sm text-slate-500 flex items-center gap-1.5">
+                  <p className="text-xs sm:text-sm text-slate-500 flex items-center gap-1.5 print:text-xs">
                     <MapPin className="h-4 w-4 text-red-500 shrink-0" />
                     <span>{lead.formattedAddress}</span>
                   </p>
                 )}
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-3 pt-1 print:hidden">
                   {lead.googleMapsUri && (
                     <a
                       href={lead.googleMapsUri}
@@ -579,40 +642,51 @@ export function SuperAdminLeadDiagnosticClient() {
                 </div>
               </div>
 
-              {/* Placar de Pontuação 0 a 100 */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 min-w-[220px] space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <span>Presença no Google</span>
-                  <span>0–100</span>
+              {/* Placar de Pontuação 0 a 100 + Botão Gerar PDF / Imprimir */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 px-4 py-3 text-xs font-extrabold text-white shadow-md transition cursor-pointer whitespace-nowrap print:hidden"
+                >
+                  <Printer className="h-4 w-4" />
+                  <span>Gerar PDF / Imprimir</span>
+                </button>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 min-w-[220px] space-y-2 print:p-3.5 print:min-w-[190px] print:space-y-1.5 break-inside-avoid">
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <span>Presença no Google</span>
+                    <span>0–100</span>
+                  </div>
+                  <div className="flex items-baseline gap-1">
+                    <span className={`text-4xl font-black print:text-3xl ${scoreColorClass}`}>
+                      {evaluation.score}
+                    </span>
+                    <span className="text-sm font-bold text-slate-400">/ 100</span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${scoreBarClass}`}
+                      style={{ width: `${evaluation.score}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    {evaluation.score >= 75
+                      ? "Boa base — foco em escala e pós-venda."
+                      : evaluation.score >= 45
+                      ? "Potencial alto de venda e otimização."
+                      : "Alta urgência — perdendo clientes no Google."}
+                  </p>
                 </div>
-                <div className="flex items-baseline gap-1">
-                  <span className={`text-4xl font-black ${scoreColorClass}`}>
-                    {evaluation.score}
-                  </span>
-                  <span className="text-sm font-bold text-slate-400">/ 100</span>
-                </div>
-                <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${scoreBarClass}`}
-                    style={{ width: `${evaluation.score}%` }}
-                  />
-                </div>
-                <p className="text-[11px] font-semibold text-slate-500">
-                  {evaluation.score >= 75
-                    ? "Boa base — foco em escala e pós-venda."
-                    : evaluation.score >= 45
-                    ? "Potencial alto de venda e otimização."
-                    : "Alta urgência — perdendo clientes no Google."}
-                </p>
               </div>
             </div>
 
             {/* Checklist Objetivo de 6 Critérios */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 print:grid-cols-2 print:gap-3">
               {evaluation.items.map((item) => (
                 <div
                   key={item.id}
-                  className={`rounded-2xl border p-4 space-y-2.5 ${
+                  className={`rounded-2xl border p-4 space-y-2.5 break-inside-avoid print:p-3 print:space-y-1.5 ${
                     item.status === "ok"
                       ? "border-emerald-200/80 bg-emerald-50/30"
                       : item.status === "warning"
@@ -638,18 +712,18 @@ export function SuperAdminLeadDiagnosticClient() {
                     {renderStatusBadge(item.status)}
                   </div>
 
-                  <p className="text-sm font-extrabold text-slate-900">
+                  <p className="text-sm font-extrabold text-slate-900 print:text-xs">
                     {item.valueLabel}
                   </p>
-                  <p className="text-xs text-slate-600 leading-relaxed break-words">
+                  <p className="text-xs text-slate-600 leading-relaxed break-words print:text-[11px] print:leading-snug">
                     {item.detail}
                   </p>
                 </div>
               ))}
             </div>
 
-            {/* Checkboxes Manuais Rápidos */}
-            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 sm:p-5 space-y-3">
+            {/* Checkboxes Manuais Rápidos (oculto na impressão) */}
+            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 sm:p-5 space-y-3 print:hidden">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
                   Verificação Manual Rápida (atualiza a pontuação e a mensagem em tempo real)
@@ -698,8 +772,22 @@ export function SuperAdminLeadDiagnosticClient() {
             </div>
           </div>
 
-          {/* Gerador de Mensagem Pronta para o WhatsApp */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
+          {/* Rodapé de Conversão Exclusivo do PDF */}
+          <div className="hidden print:block break-inside-avoid rounded-2xl border border-slate-800 bg-[#0F172A] text-white p-4 space-y-2">
+            <p className="text-sm font-extrabold text-white">
+              Quer colocar sua empresa no topo do Google e atrair mais clientes no WhatsApp?
+            </p>
+            <p className="text-xs font-bold text-[#60A5FA]">
+              EssMendes Tecnologia · (61) 99968-5292 · app.essmendes.com.br
+            </p>
+            <p className="text-[11px] text-slate-300">
+              Casos reais no DF: <strong>Matrix Auto Centro</strong> (oficinatec.com.br) e{" "}
+              <strong>Novoh de Novo Embreagens e Direção</strong> (oficinatec.com.br).
+            </p>
+          </div>
+
+          {/* Gerador de Mensagem Pronta para o WhatsApp (oculto na impressão) */}
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-5 print:hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
