@@ -22,6 +22,7 @@ import { TenantSetupModal } from "@/components/admin/TenantSetupModal";
 import { AdminPixBillingModal } from "@/components/admin/AdminPixBillingModal";
 import {
   Building2,
+  ClipboardCheck,
   Plus,
   Search,
   Star,
@@ -413,6 +414,14 @@ export function SuperAdminDashboard({
             >
               <Rocket className="h-4 w-4" />
               <span>Prospecção IA</span>
+            </Link>
+
+            <Link
+              href="/super-admin/diagnostico"
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-3 text-xs font-extrabold text-white shadow-lg shadow-indigo-600/25 transition hover:scale-102 cursor-pointer"
+            >
+              <ClipboardCheck className="h-4 w-4" />
+              <span>Diagnóstico de Lead</span>
             </Link>
 
             <button
