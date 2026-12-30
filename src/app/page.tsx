@@ -20,6 +20,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { PLAN_TIER_LIST, SETUP_FEE_NOTE } from "@/utils/plan-tiers";
+import { PlanContractButton } from "@/components/public/PlanContractButton";
 
 export const dynamic = "force-dynamic";
 
@@ -865,23 +866,11 @@ export default async function HomePage() {
                   </div>
 
                   <div className="pt-2">
-                    <a
-                      href={`https://wa.me/5561999685292?text=${encodeURIComponent(
-                        `Olá! Quero contratar o *Plano ${plan.name} (R$ ${plan.defaultMonthlyPrice}/mês)* do EssMendes Local para minha empresa.\n\nNome do responsável:\nNome da empresa:\nCidade/Bairro:\nE-mail para acesso:`
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`flex items-center justify-center gap-2 w-full text-center rounded-xl py-3.5 px-4 text-sm font-bold shadow-md active:scale-[0.99] transition cursor-pointer ${
-                        isRecommended
-                          ? "bg-[#1A73E8] hover:bg-[#1557B0] text-white"
-                          : "bg-[#0F172A] hover:bg-slate-800 text-white"
-                      }`}
-                    >
-                      <span>
-                        Escolher {plan.name} (R$ {plan.defaultMonthlyPrice}/mês)
-                      </span>
-                      <ArrowRight className="h-4 w-4" />
-                    </a>
+                    <PlanContractButton
+                      planName={plan.name}
+                      monthlyPrice={plan.defaultMonthlyPrice}
+                      isRecommended={isRecommended}
+                    />
                   </div>
                 </div>
               );
