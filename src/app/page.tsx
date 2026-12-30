@@ -331,7 +331,7 @@ export default async function HomePage() {
                 </a>
 
                 <Link
-                  href="https://matrixautocenter.oficinatec.com.br"
+                  href="https://matrixautocentro.oficinatec.com.br/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#4285F4]/35 bg-[#4285F4]/15 px-5 py-3.5 text-sm font-bold text-blue-100 backdrop-blur-xs hover:bg-[#4285F4]/25 transition"
