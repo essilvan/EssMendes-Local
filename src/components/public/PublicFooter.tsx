@@ -172,7 +172,7 @@ export function PublicFooter({
 
           {/* Selo EssMendes Tecnologia */}
           <a
-            href="https://essmendes.com.br"
+            href="https://app.essmendes.com.br"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-neutral-900 border border-neutral-800 hover:border-blue-500/50 hover:bg-neutral-850 transition-all group"
