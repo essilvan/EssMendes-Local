@@ -119,46 +119,71 @@ export function ConversionDashboard({
     (tenant.category || tenant.segment || tenant.template || tenant.theme_niche || profile?.business_category || profile?.template_id || '').toLowerCase().includes(n)
   );
 
+  const rawNicheText = `${tenant.category || ""} ${tenant.segment || ""} ${tenant.template || ""} ${tenant.theme_niche || ""} ${profile?.business_category || ""} ${profile?.template_id || ""}`.toLowerCase();
+  const isAutomotiveNiche =
+    rawNicheText.includes("auto") ||
+    rawNicheText.includes("oficina") ||
+    rawNicheText.includes("mecanic") ||
+    rawNicheText.includes("mecânic") ||
+    rawNicheText.includes("embreagem") ||
+    rawNicheText.includes("direc") ||
+    rawNicheText.includes("veic") ||
+    rawNicheText.includes("car") ||
+    Boolean(currentTheme.isDark && !isTimeBasedNiche);
+
+  const servicesSubtitle = isAutomotiveNiche
+    ? "Cuidamos do seu veículo de ponta a ponta, com equipe experiente e diagnóstico preciso."
+    : "Atendimento especializado de ponta a ponta, com equipe experiente e qualidade garantida.";
+
   return (
     <div className="w-full max-w-7xl mx-auto space-y-10">
       
       {/* =========================================================================
-          BLOCO 1: Nossos Serviços (Largura Total — Layout Editorial Horizontal)
+          BLOCO 1: Nossos Serviços (Grid Moderno em 4 Colunas)
          ========================================================================= */}
       <section
         id="servicos"
         aria-labelledby="servicos-heading"
         className={`w-full font-sans not-italic rounded-3xl ${currentTheme.bgCard} ${
           currentTheme.isDark
-            ? "border border-slate-700/70"
+            ? "border border-slate-800/80"
             : "border border-neutral-200/80"
-        } p-6 sm:p-8 space-y-6 shadow-xl shadow-black/5`}
+        } p-6 sm:p-10 space-y-8 shadow-xl shadow-black/5`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
-          <div>
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${currentTheme.badgeBg} ${currentTheme.badgeText}`}
+        <div className="text-center max-w-2xl mx-auto space-y-3">
+          <div className="flex justify-center">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-widest ${currentTheme.badgeBg} ${currentTheme.badgeText}`}
+              style={
+                currentTheme.isDark
+                  ? {
+                      borderWidth: "1px",
+                      borderColor: "color-mix(in srgb, var(--primary-color, #f59e0b) 40%, transparent)",
+                    }
+                  : undefined
+              }
             >
-              <span>{currentTheme.icons?.services || "🛠️"}</span>
-              <span>Nossos Serviços</span>
-            </div>
-            <h2
-              id="servicos-heading"
-              className={`mt-1.5 font-sans not-italic text-xl sm:text-2xl font-extrabold ${currentTheme.textPrimary} tracking-tight`}
-            >
-              Catálogo &amp; Preços
-            </h2>
+              O QUE FAZEMOS
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`font-sans not-italic text-xs font-semibold ${currentTheme.badgeText} ${currentTheme.badgeBg} px-3 py-1.5 rounded-full`}>
-              {services.length} {services.length === 1 ? "opção" : "opções"}
-            </span>
-            {showBookingWidget && (
+          <h2
+            id="servicos-heading"
+            className={`font-sans not-italic text-2xl sm:text-3xl md:text-4xl font-black uppercase tracking-tight ${currentTheme.textPrimary}`}
+          >
+            NOSSOS SERVIÇOS
+          </h2>
+
+          <p className={`font-sans not-italic text-sm sm:text-base leading-relaxed ${currentTheme.textMuted}`}>
+            {servicesSubtitle}
+          </p>
+
+          {showBookingWidget && (
+            <div className="pt-1 flex justify-center">
               <button
                 type="button"
                 onClick={handleScrollToBooking}
-                className={`inline-flex items-center gap-1 font-sans not-italic text-xs font-semibold px-3.5 py-1.5 rounded-full border transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 font-sans not-italic text-xs font-bold px-4 py-2 rounded-full border transition cursor-pointer ${
                   currentTheme.isDark
                     ? "border-amber-400/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500 hover:text-slate-950"
                     : "border-slate-300 bg-slate-900 text-white hover:bg-slate-800"
@@ -166,11 +191,11 @@ export function ConversionDashboard({
               >
                 <span>Agendar Agora ↓</span>
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* Lista Editorial Horizontal de Serviços Reais */}
+        {/* Grid de Cards em 4 Colunas de Serviços Reais */}
         {services.length === 0 ? (
           <div className="text-center py-8 text-neutral-500 text-xs space-y-2">
             <p className={`font-semibold ${currentTheme.textPrimary}`}>Nenhum serviço cadastrado no momento.</p>
