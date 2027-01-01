@@ -247,11 +247,24 @@ export async function POST(req: Request) {
       }
     }
 
+    const requestedPlanTier =
+      body.planTier === "essencial" ||
+      body.planTier === "profissional" ||
+      body.planTier === "completo"
+        ? (body.planTier as "essencial" | "profissional" | "completo")
+        : null;
+
+    const planDefaultPrices: Record<string, number> = {
+      essencial: 97,
+      profissional: 147,
+      completo: 197,
+    };
+
     // Se for cobrança do Plano Anual (com desconto de 2 meses)
     if (offerType === "yearly" || isYearly) {
       let tenantMonthlyFee = (authContext?.tenant as any)?.monthly_fee_amount;
 
-      if (tenantMonthlyFee === undefined || tenantMonthlyFee === null) {
+      if (!requestedPlanTier && (tenantMonthlyFee === undefined || tenantMonthlyFee === null)) {
         try {
           const supabaseKey =
             process.env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -278,7 +291,9 @@ export async function POST(req: Request) {
         }
       }
 
-      const monthlyBase = Number(tenantMonthlyFee) || 97.00;
+      const monthlyBase = requestedPlanTier
+        ? planDefaultPrices[requestedPlanTier]
+        : Number(tenantMonthlyFee) || 97.00;
       const defaultYearly = monthlyBase * 10;
       const amount = superAdminCustomAmount ?? defaultYearly;
       itemPrice = amount;
@@ -290,17 +305,10 @@ export async function POST(req: Request) {
     // Integração Dinâmica: Ao gerar a cobrança (Pix/Cartão) para renovação da mensalidade do tenant,
     // buscar o valor dinâmico do banco (const amount = Number(tenant.monthly_fee_amount) || 97.00)
     // e não utilizar valores estáticos fixos no código.
-    const requestedPlanTier =
-      body.planTier === "essencial" ||
-      body.planTier === "profissional" ||
-      body.planTier === "completo"
-        ? (body.planTier as "essencial" | "profissional" | "completo")
-        : null;
-
     if (offerType === "monthly_renewal" && !isYearly) {
       let tenantMonthlyFee = (authContext?.tenant as any)?.monthly_fee_amount;
 
-      if (tenantMonthlyFee === undefined || tenantMonthlyFee === null) {
+      if (!requestedPlanTier && (tenantMonthlyFee === undefined || tenantMonthlyFee === null)) {
         try {
           const supabaseKey =
             process.env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -327,11 +335,6 @@ export async function POST(req: Request) {
         }
       }
 
-      const planDefaultPrices: Record<string, number> = {
-        essencial: 97,
-        profissional: 147,
-        completo: 197,
-      };
       const amount = requestedPlanTier
         ? superAdminCustomAmount ?? planDefaultPrices[requestedPlanTier]
         : superAdminCustomAmount ?? (Number(tenantMonthlyFee) > 0 ? Number(tenantMonthlyFee) : 97.00);

@@ -310,6 +310,7 @@ export default async function AdminAssinaturaPage({ searchParams }: AssinaturaPa
         }
         ownerPhone={ownerPhone}
         ownerName={ownerName}
+        planTier={tenant?.plan_tier}
         monthlyFeeAmount={monthlyFeeAmount}
         isActive={isActive}
         isOverdue={isOverdue}

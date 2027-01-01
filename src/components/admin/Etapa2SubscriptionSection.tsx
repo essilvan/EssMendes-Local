@@ -8,9 +8,16 @@ import {
   Sparkles,
   Zap,
   MessageCircle,
+  Check,
 } from "lucide-react";
 import { MercadoPagoSubscribeButton } from "@/components/admin/MercadoPagoSubscribeButton";
-import { getMercadoPagoRecurringLinkByAmount } from "@/utils/plan-tiers";
+import {
+  PLAN_TIERS,
+  PLAN_TIER_LIST,
+  MERCADO_PAGO_RECURRING_LINKS,
+  normalizePlanTier,
+  type PlanTier,
+} from "@/utils/plan-tiers";
 import { cn } from "@/utils/cn";
 
 interface Etapa2SubscriptionSectionProps {
@@ -21,12 +28,20 @@ interface Etapa2SubscriptionSectionProps {
   payerCpf?: string;
   ownerPhone?: string | null;
   ownerName?: string | null;
+  planTier?: string | null;
   monthlyFeeAmount: number;
   isActive: boolean;
   isOverdue: boolean;
   isTrialOrPending: boolean;
   formattedPeriodEnd: string | null;
   daysRemaining: number | null;
+}
+
+function formatBrl(value: number): string {
+  return value.toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 export function Etapa2SubscriptionSection({
@@ -37,6 +52,7 @@ export function Etapa2SubscriptionSection({
   payerCpf = "",
   ownerPhone = "",
   ownerName = "",
+  planTier = null,
   monthlyFeeAmount,
   isActive,
   isOverdue,
@@ -44,12 +60,17 @@ export function Etapa2SubscriptionSection({
   formattedPeriodEnd,
   daysRemaining,
 }: Etapa2SubscriptionSectionProps) {
+  const [selectedPlan, setSelectedPlan] = useState<PlanTier>(() =>
+    normalizePlanTier(planTier, monthlyFeeAmount)
+  );
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
 
-  const monthlyAmount = monthlyFeeAmount || 97;
+  const activePlan = PLAN_TIERS[selectedPlan];
+  const monthlyAmount = activePlan.defaultMonthlyPrice;
   const yearlyAmount = monthlyAmount * 10;
   const savingsAmount = monthlyAmount * 2;
   const monthlyEquivalent = yearlyAmount / 12;
+  const selectedCardLink = MERCADO_PAGO_RECURRING_LINKS[selectedPlan];
 
   const isYearly = billingCycle === "yearly";
   const currentAmount = isYearly ? yearlyAmount : monthlyAmount;
@@ -151,6 +172,79 @@ export function Etapa2SubscriptionSection({
           </div>
         </div>
 
+        {/* 0. Seletor de Plano (3 opções em grid) */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Selecione o Plano:
+            </span>
+            <span className="text-[11px] text-[#1A73E8] font-semibold">
+              Plano selecionado: {activePlan.name} (R$ {formatBrl(monthlyAmount)}/mês)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {PLAN_TIER_LIST.map((plan) => {
+              const isSelected = selectedPlan === plan.id;
+              const isProfissional = plan.id === "profissional";
+
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => setSelectedPlan(plan.id)}
+                  className={cn(
+                    "relative flex flex-col items-start justify-between gap-2 rounded-2xl p-4 text-left transition-all cursor-pointer",
+                    isSelected
+                      ? "border-2 border-[#1A73E8] bg-blue-50/70 shadow-sm ring-2 ring-[#1A73E8]/15"
+                      : "border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
+                  )}
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        "text-sm font-extrabold",
+                        isSelected ? "text-[#1A73E8]" : "text-slate-900"
+                      )}
+                    >
+                      {plan.name}
+                    </span>
+
+                    {isSelected ? (
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1A73E8] text-white shrink-0">
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </span>
+                    ) : isProfissional ? (
+                      <span className="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-extrabold text-[#1A73E8] whitespace-nowrap">
+                        Mais escolhido
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {isProfissional && isSelected && (
+                    <span className="inline-flex items-center rounded-full bg-[#1A73E8] px-2 py-0.5 text-[10px] font-bold text-white">
+                      Mais escolhido
+                    </span>
+                  )}
+
+                  <div className="flex items-baseline gap-1 pt-0.5">
+                    <span className="text-xl font-black text-slate-900">
+                      R$ {formatBrl(plan.defaultMonthlyPrice)}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      /mês
+                    </span>
+                  </div>
+
+                  <span className="text-[11px] text-slate-500 leading-snug">
+                    Posts no Google: <strong className="text-slate-700">{plan.postsLabel}</strong>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* 1. Componente Visual de Seleção (Toggle Mensal / Anual) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -174,7 +268,7 @@ export function Etapa2SubscriptionSection({
                   : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
               )}
             >
-              <span>Mensal (R$ {monthlyAmount.toFixed(2).replace(".", ",")}/mês)</span>
+              <span>Mensal (R$ {formatBrl(monthlyAmount)}/mês)</span>
             </button>
 
             {/* Botão 2: Anual com Desconto */}
@@ -188,10 +282,10 @@ export function Etapa2SubscriptionSection({
                   : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
               )}
             >
-              <span>Anual (Economize 2 meses)</span>
+              <span>Anual (R$ {formatBrl(yearlyAmount)} • Economize 2 meses)</span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800 border border-emerald-300 shrink-0">
                 <Sparkles className="h-3 w-3 text-emerald-600" />
-                Recomendado • -17% OFF
+                -17% OFF
               </span>
             </button>
           </div>
@@ -202,18 +296,20 @@ export function Etapa2SubscriptionSection({
           <div className="space-y-3">
             <div className="space-y-1">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                {isYearly ? "Valor do Plano Anual (12 Meses)" : "Valor Recorrente Acordado"}
+                {isYearly
+                  ? `Valor do Plano ${activePlan.name} Anual (12 Meses)`
+                  : `Valor Recorrente Acordado (${activePlan.name})`}
               </span>
               <div className="flex items-baseline gap-2 flex-wrap">
                 <span className="text-3xl sm:text-4xl font-black text-slate-900">
-                  R$ {currentAmount.toFixed(2).replace(".", ",")}
+                  R$ {formatBrl(currentAmount)}
                 </span>
                 <span className="text-xs text-slate-500 font-semibold">
                   {isYearly ? "/ ano à vista" : "/ mês"}
                 </span>
                 {isYearly && (
                   <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                    equivale a ~R$ {monthlyEquivalent.toFixed(2).replace(".", ",")}/mês
+                    equivale a ~R$ {formatBrl(monthlyEquivalent)}/mês
                   </span>
                 )}
               </div>
@@ -237,18 +333,19 @@ export function Etapa2SubscriptionSection({
           <div className="text-xs text-slate-600 max-w-sm leading-relaxed">
             {isYearly ? (
               <span>
-                Acesso e hospedagem garantidos por <strong>12 meses completos</strong> (Economia real de{" "}
-                <strong className="text-emerald-700">R$ {savingsAmount.toFixed(2).replace(".", ",")}</strong>).
+                Acesso e hospedagem garantidos por <strong>12 meses completos</strong> no plano{" "}
+                <strong>{activePlan.name}</strong> (Economia real de{" "}
+                <strong className="text-emerald-700">R$ {formatBrl(savingsAmount)}</strong>).
               </span>
             ) : (
               <span>
-                Cobrança mensal de hospedagem, domínio, suporte e manutenção contínua.
+                Cobrança mensal do plano <strong>{activePlan.name}</strong> com hospedagem, domínio, suporte e manutenção contínua.
               </span>
             )}
           </div>
         </div>
 
-        {/* 3. Botão Mercado Pago Exclusivo para o Ciclo Selecionado */}
+        {/* 3. Botão Mercado Pago Exclusivo para o Plano e Ciclo Selecionados */}
         <div className="space-y-2 pt-1 border-t border-slate-100">
           <MercadoPagoSubscribeButton
             tenantId={tenantId}
@@ -256,6 +353,7 @@ export function Etapa2SubscriptionSection({
             userEmail={userEmail}
             payerName={payerName}
             payerCpf={payerCpf}
+            planTier={selectedPlan}
             offerType={isYearly ? "yearly" : "monthly_renewal"}
             type={isYearly ? "yearly" : "monthly_renewal"}
             period={billingCycle}
@@ -263,22 +361,20 @@ export function Etapa2SubscriptionSection({
             customAmount={currentAmount}
             description={
               isYearly
-                ? `Plano Anual Vitrine EssMendes - ${tenantName}`
-                : `Mensalidade Vitrine EssMendes - ${tenantName}`
+                ? `Plano ${activePlan.name} Anual Vitrine EssMendes - ${tenantName}`
+                : `Plano ${activePlan.name} Mensal Vitrine EssMendes - ${tenantName}`
             }
             pixButtonText={
               isYearly
-                ? `⚡ Pagar Plano Anual via Pix Instantâneo (R$ ${yearlyAmount.toFixed(2).replace(".", ",")})`
-                : `⚡ Pagar Mensalidade via Pix Instantâneo (R$ ${monthlyAmount.toFixed(2).replace(".", ",")})`
+                ? `⚡ Pagar Plano ${activePlan.name} Anual via Pix Instantâneo (R$ ${formatBrl(yearlyAmount)})`
+                : `⚡ Pagar Mensalidade via Pix Instantâneo (R$ ${formatBrl(monthlyAmount)})`
             }
             cardButtonText={
               isYearly
-                ? `💳 Pagar Plano Anual no Cartão (em até 12x de R$ ${monthlyAmount.toFixed(2).replace(".", ",")})`
-                : `💳 Pagar Mensalidade no Cartão de Crédito (R$ ${monthlyAmount.toFixed(2).replace(".", ",")})`
+                ? `💳 Pagar Plano ${activePlan.name} no Cartão de Crédito (R$ ${formatBrl(monthlyAmount)}/mês)`
+                : `💳 Pagar Mensalidade no Cartão de Crédito (R$ ${formatBrl(monthlyAmount)})`
             }
-            cardExternalUrl={
-              !isYearly ? getMercadoPagoRecurringLinkByAmount(monthlyAmount) : undefined
-            }
+            cardExternalUrl={selectedCardLink}
           />
         </div>
       </div>
