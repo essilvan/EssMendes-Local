@@ -154,6 +154,32 @@ export const PLAN_TIER_LIST: PlanTierConfig[] = [
 ];
 
 /**
+ * Links oficiais de assinatura recorrente no cartão de crédito (Mercado Pago).
+ */
+export const MERCADO_PAGO_RECURRING_LINKS: Record<PlanTier, string> = {
+  essencial: "https://mpago.la/1GuwKH2",
+  profissional: "https://mpago.la/2t2w8EU",
+  completo: "https://mpago.la/2Bsqd14",
+};
+
+/**
+ * Retorna o link de recorrência no cartão do Mercado Pago de acordo com o valor mensal acordado.
+ * - <= 97 -> Essencial (R$ 97/mês)
+ * - > 97 e <= 147 -> Profissional (R$ 147/mês)
+ * - > 147 (ex: >= 197) -> Completo (R$ 197/mês)
+ */
+export function getMercadoPagoRecurringLinkByAmount(monthlyAmount: number): string {
+  const value = Number(monthlyAmount) || 97;
+  if (value <= 97) {
+    return MERCADO_PAGO_RECURRING_LINKS.essencial;
+  }
+  if (value <= 147) {
+    return MERCADO_PAGO_RECURRING_LINKS.profissional;
+  }
+  return MERCADO_PAGO_RECURRING_LINKS.completo;
+}
+
+/**
  * Normaliza o `plan_tier` do banco para um dos 3 planos padronizados.
  * Se o valor for legado (ex: 'pro', 'free', null), infere pelo valor da mensalidade.
  */

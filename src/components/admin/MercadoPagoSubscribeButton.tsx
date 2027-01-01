@@ -35,6 +35,7 @@ interface MercadoPagoSubscribeButtonProps {
   size?: "default" | "lg";
   pixButtonText?: string;
   cardButtonText?: string;
+  cardExternalUrl?: string;
   customAmount?: number;
   pixOnly?: boolean;
   onSuccess?: () => void;
@@ -110,6 +111,7 @@ export function MercadoPagoSubscribeButton({
   description,
   pixButtonText,
   cardButtonText,
+  cardExternalUrl,
   customAmount,
   pixOnly = false,
   onSuccess,
@@ -379,22 +381,34 @@ export function MercadoPagoSubscribeButton({
             )}
           </button>
 
-          {/* Botão 2: Cartão de Crédito */}
-          <button
-            type="button"
-            onClick={() => handleCheckout("card")}
-            disabled={!!loadingMethod}
-            className="flex w-full items-center justify-center gap-2 rounded-xl font-bold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 active:scale-[0.99] shadow-sm transition py-3.5 px-4 text-xs sm:text-sm cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
-          >
-            {loadingMethod === "card" ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin text-slate-500 shrink-0" />
-                <span>Conectando ao Cartão...</span>
-              </>
-            ) : (
+          {/* Botão 2: Cartão de Crédito (link externo recorrente Mercado Pago ou checkout dinâmico) */}
+          {cardExternalUrl ? (
+            <a
+              href={cardExternalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-center gap-2 rounded-xl font-bold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 active:scale-[0.99] shadow-sm transition py-3.5 px-4 text-xs sm:text-sm cursor-pointer text-center"
+            >
               <span>{cardButtonText || offerInfo.cardLabel}</span>
-            )}
-          </button>
+              <ExternalLink className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleCheckout("card")}
+              disabled={!!loadingMethod}
+              className="flex w-full items-center justify-center gap-2 rounded-xl font-bold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 active:scale-[0.99] shadow-sm transition py-3.5 px-4 text-xs sm:text-sm cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
+            >
+              {loadingMethod === "card" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-slate-500 shrink-0" />
+                  <span>Conectando ao Cartão...</span>
+                </>
+              ) : (
+                <span>{cardButtonText || offerInfo.cardLabel}</span>
+              )}
+            </button>
+          )}
         </div>
       )}
 

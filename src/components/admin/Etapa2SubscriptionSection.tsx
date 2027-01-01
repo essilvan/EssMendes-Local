@@ -10,6 +10,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { MercadoPagoSubscribeButton } from "@/components/admin/MercadoPagoSubscribeButton";
+import { getMercadoPagoRecurringLinkByAmount } from "@/utils/plan-tiers";
 import { cn } from "@/utils/cn";
 
 interface Etapa2SubscriptionSectionProps {
@@ -274,6 +275,9 @@ export function Etapa2SubscriptionSection({
               isYearly
                 ? `💳 Pagar Plano Anual no Cartão (em até 12x de R$ ${monthlyAmount.toFixed(2).replace(".", ",")})`
                 : `💳 Pagar Mensalidade no Cartão de Crédito (R$ ${monthlyAmount.toFixed(2).replace(".", ",")})`
+            }
+            cardExternalUrl={
+              !isYearly ? getMercadoPagoRecurringLinkByAmount(monthlyAmount) : undefined
             }
           />
         </div>

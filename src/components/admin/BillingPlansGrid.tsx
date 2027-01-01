@@ -1,13 +1,13 @@
 "use client";
 
 import React from "react";
-import { CheckCircle2, Minus, Info, Sparkles } from "lucide-react";
+import { CheckCircle2, Minus, Info, Sparkles, ExternalLink } from "lucide-react";
 import {
   PLAN_TIER_LIST,
+  MERCADO_PAGO_RECURRING_LINKS,
   SETUP_FEE_NOTE,
   type PlanTier,
 } from "@/utils/plan-tiers";
-import { MercadoPagoSubscribeButton } from "@/components/admin/MercadoPagoSubscribeButton";
 
 interface BillingPlansGridProps {
   tenantId: string;
@@ -133,20 +133,21 @@ export function BillingPlansGrid({
                     ✓ Seu Plano Atual
                   </button>
                 ) : (
-                  <MercadoPagoSubscribeButton
-                    tenantId={tenantId}
-                    tenantName={tenantName}
-                    userEmail={userEmail}
-                    offerType="monthly_renewal"
-                    type="monthly_renewal"
-                    planTier={plan.id}
-                    period="monthly"
-                    amount={plan.defaultMonthlyPrice}
-                    customAmount={plan.defaultMonthlyPrice}
-                    description={`Plano ${plan.name} (R$ ${plan.defaultMonthlyPrice}/mês) - ${tenantName}`}
-                    pixOnly
-                    pixButtonText={`Escolher ${plan.name} (R$ ${plan.defaultMonthlyPrice}/mês)`}
-                  />
+                  <a
+                    href={MERCADO_PAGO_RECURRING_LINKS[plan.id]}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`flex w-full items-center justify-center gap-2 rounded-xl font-bold text-white shadow-md transition py-3.5 px-4 text-xs sm:text-sm active:scale-[0.99] cursor-pointer ${
+                      isRecommended
+                        ? "bg-teal-700 hover:bg-teal-800 ring-2 ring-teal-600/30"
+                        : "bg-slate-900 hover:bg-slate-800"
+                    }`}
+                  >
+                    <span>
+                      Escolher {plan.name} (R$ {plan.defaultMonthlyPrice}/mês)
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 opacity-85 shrink-0" />
+                  </a>
                 )}
               </div>
             </div>
