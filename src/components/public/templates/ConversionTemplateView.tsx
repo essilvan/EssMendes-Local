@@ -117,6 +117,9 @@ export interface TemplateViewProps {
   theme: NicheThemeConfig;
   onOpenBooking: (serviceId?: string, professionalId?: string) => void;
   onOpenVehicleQuote?: () => void;
+  selectedServiceId?: string | null;
+  selectedProfessionalId?: string | null;
+  bookingTrigger?: number;
   heroImage?: string;
   galleryPhotos?: string[];
 }

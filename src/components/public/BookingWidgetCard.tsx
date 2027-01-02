@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect, useMemo, useTransition } from "react";
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -9,13 +9,20 @@ import {
   Loader2,
   ArrowRight,
   Check,
+  User,
+  Users,
 } from "lucide-react";
 import {
   getAvailableSlotsAction,
   createAppointmentAction,
 } from "@/services/appointment.actions";
 import { recordAnalyticsEvent } from "@/actions/analytics";
-import type { Service, AvailableSlot, Appointment } from "@/types";
+import type {
+  Service,
+  AvailableSlot,
+  Appointment,
+  TenantProfessional,
+} from "@/types";
 import type { NicheThemeConfig } from "@/config/tenant-themes";
 import { NICHE_THEMES } from "@/config/tenant-themes";
 
@@ -23,37 +30,110 @@ interface BookingWidgetCardProps {
   tenantId: string;
   tenantName: string;
   services: Service[];
+  professionals?: TenantProfessional[];
   businessPhone?: string | null;
   theme?: NicheThemeConfig;
+  preselectedServiceId?: string | null;
+  preselectedProfessionalId?: string | null;
+  preselectionTrigger?: number;
   onSuccessOpenModal?: (appointment: Appointment) => void;
+}
+
+type BookingStepKey = "service" | "professional" | "datetime" | "details";
+
+function formatLocalDateISO(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function buildQuickDays(count = 7): Array<{
+  iso: string;
+  topLabel: string;
+  dateLabel: string;
+}> {
+  const today = new Date();
+  const weekdayFmt = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
+  const days: Array<{ iso: string; topLabel: string; dateLabel: string }> = [];
+
+  for (let i = 0; i < count; i++) {
+    const d = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + i
+    );
+    const iso = formatLocalDateISO(d);
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    let topLabel = weekdayFmt.format(d).replace(".", "");
+    topLabel = topLabel.charAt(0).toUpperCase() + topLabel.slice(1);
+    if (i === 0) topLabel = "Hoje";
+    else if (i === 1) topLabel = "Amanhã";
+
+    days.push({ iso, topLabel, dateLabel: `${dd}/${mm}` });
+  }
+
+  return days;
 }
 
 export function BookingWidgetCard({
   tenantId,
   tenantName,
   services,
+  professionals = [],
   businessPhone,
   theme,
+  preselectedServiceId = null,
+  preselectedProfessionalId = null,
+  preselectionTrigger = 0,
   onSuccessOpenModal,
 }: BookingWidgetCardProps) {
   const currentTheme = theme || NICHE_THEMES.retail_default;
   const isDark = Boolean(currentTheme.isDark);
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
+
+  const activeProfessionals = useMemo(
+    () => (professionals || []).filter((p) => p.is_active !== false),
+    [professionals]
+  );
+
+  const showProfessionalStep = activeProfessionals.length > 0;
+
+  const steps: Array<{ key: BookingStepKey; number: number; label: string }> =
+    useMemo(() => {
+      if (showProfessionalStep) {
+        return [
+          { key: "service", number: 1, label: "1. Serviço" },
+          { key: "professional", number: 2, label: "2. Profissional" },
+          { key: "datetime", number: 3, label: "3. Data & Hora" },
+          { key: "details", number: 4, label: "4. Seus Dados" },
+        ];
+      }
+      return [
+        { key: "service", number: 1, label: "1. Serviço" },
+        { key: "datetime", number: 2, label: "2. Data & Hora" },
+        { key: "details", number: 3, label: "3. Seus Dados" },
+      ];
+    }, [showProfessionalStep]);
+
+  const totalSteps = steps.length;
+  const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
+  const currentStep = steps[currentStepIndex] || steps[0];
 
   // Form states
   const [selectedServiceId, setSelectedServiceId] = useState<string>(
-    services.length > 0 ? services[0].id : ""
+    preselectedServiceId || (services.length > 0 ? services[0].id : "")
   );
+  const [hasExplicitServiceChoice, setHasExplicitServiceChoice] =
+    useState<boolean>(Boolean(preselectedServiceId));
+  const [selectedProfessionalId, setSelectedProfessionalId] = useState<
+    string | null
+  >(preselectedProfessionalId || null);
 
-  const getTodayStr = () => {
-    const d = new Date();
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-  };
+  const quickDays = useMemo(() => buildQuickDays(7), []);
+  const todayStr = quickDays[0]?.iso || formatLocalDateISO(new Date());
 
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [selectedTime, setSelectedTime] = useState<string>("");
 
   const [customerName, setCustomerName] = useState<string>("");
@@ -74,8 +154,17 @@ export function BookingWidgetCard({
 
   const selectedService =
     services.find((s) => s.id === selectedServiceId) || null;
+  const selectedProfessional =
+    activeProfessionals.find((p) => p.id === selectedProfessionalId) || null;
 
-  // Mantém seleção válida caso a lista de serviços mude
+  // Mantém índice válido caso o número de passos mude
+  useEffect(() => {
+    if (currentStepIndex >= steps.length) {
+      setCurrentStepIndex(0);
+    }
+  }, [currentStepIndex, steps.length]);
+
+  // Mantém seleção de serviço válida caso a lista mude
   useEffect(() => {
     if (
       services.length > 0 &&
@@ -86,7 +175,39 @@ export function BookingWidgetCard({
     }
   }, [services, selectedServiceId]);
 
-  // Load available slots
+  // Integração direta com "Nossa Equipe" ("Agendar com este profissional") ou seleção externa
+  useEffect(() => {
+    if (!preselectionTrigger) return;
+
+    setConfirmedAppointment(null);
+    setSubmitError(null);
+
+    if (preselectedServiceId) {
+      setSelectedServiceId(preselectedServiceId);
+      setHasExplicitServiceChoice(true);
+    }
+
+    if (preselectedProfessionalId) {
+      setSelectedProfessionalId(preselectedProfessionalId);
+      setSelectedTime("");
+
+      // Se o cliente já havia escolhido um serviço antes, vai direto para Data & Hora;
+      // caso contrário, abre em 1. Serviço com o profissional já pré-selecionado.
+      if (hasExplicitServiceChoice || Boolean(preselectedServiceId)) {
+        const dtIdx = steps.findIndex((s) => s.key === "datetime");
+        setCurrentStepIndex(dtIdx >= 0 ? dtIdx : 0);
+      } else {
+        setCurrentStepIndex(0);
+      }
+    } else if (preselectedServiceId) {
+      setCurrentStepIndex(showProfessionalStep ? 1 : 1);
+    } else {
+      setCurrentStepIndex(0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectionTrigger, preselectedProfessionalId, preselectedServiceId]);
+
+  // Load available slots filtered by selected professional + service + date
   useEffect(() => {
     if (!selectedService || !selectedDate) return;
 
@@ -98,7 +219,7 @@ export function BookingWidgetCard({
       tenantId,
       date: selectedDate,
       totalDuration: selectedService.duration_minutes || 30,
-      professionalId: null,
+      professionalId: showProfessionalStep ? selectedProfessionalId : null,
     })
       .then((res) => {
         if (!isMounted) return;
@@ -107,9 +228,12 @@ export function BookingWidgetCard({
           setSlots([]);
         } else if (res.data) {
           setSlots(res.data);
-          const firstAvail = res.data.find((s) => s.available);
-          if (firstAvail && !selectedTime) {
-            setSelectedTime(firstAvail.time);
+          const stillValid = res.data.some(
+            (s) => s.time === selectedTime && s.available
+          );
+          if (!stillValid) {
+            const firstAvail = res.data.find((s) => s.available);
+            setSelectedTime(firstAvail ? firstAvail.time : "");
           }
         }
       })
@@ -124,7 +248,13 @@ export function BookingWidgetCard({
     return () => {
       isMounted = false;
     };
-  }, [selectedDate, selectedService, tenantId, selectedTime]);
+  }, [
+    selectedDate,
+    selectedService,
+    selectedProfessionalId,
+    showProfessionalStep,
+    tenantId,
+  ]);
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat("pt-BR", {
@@ -133,27 +263,35 @@ export function BookingWidgetCard({
     }).format(val);
   };
 
+  const formatBrDate = (iso: string) => {
+    const parts = iso.split("-");
+    if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    return iso;
+  };
+
   const handleNext = () => {
     setSubmitError(null);
-    if (currentStep === 1) {
+    if (currentStep.key === "service") {
       if (!selectedServiceId) {
         setSubmitError("Selecione um serviço para continuar.");
         return;
       }
-      setCurrentStep(2);
-    } else if (currentStep === 2) {
+      setHasExplicitServiceChoice(true);
+      setCurrentStepIndex((idx) => Math.min(idx + 1, totalSteps - 1));
+    } else if (currentStep.key === "professional") {
+      setCurrentStepIndex((idx) => Math.min(idx + 1, totalSteps - 1));
+    } else if (currentStep.key === "datetime") {
       if (!selectedDate || !selectedTime) {
         setSubmitError("Selecione a data e o horário desejado.");
         return;
       }
-      setCurrentStep(3);
+      setCurrentStepIndex((idx) => Math.min(idx + 1, totalSteps - 1));
     }
   };
 
   const handleBack = () => {
     setSubmitError(null);
-    if (currentStep === 3) setCurrentStep(2);
-    else if (currentStep === 2) setCurrentStep(1);
+    setCurrentStepIndex((idx) => Math.max(idx - 1, 0));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -180,7 +318,7 @@ export function BookingWidgetCard({
         tenantId,
         serviceId: selectedService.id,
         serviceName: selectedService?.name ?? "",
-        professionalId: null,
+        professionalId: showProfessionalStep ? selectedProfessionalId : null,
         price: selectedService.price ? Number(selectedService.price) : 0,
         durationMinutes: selectedService.duration_minutes || 30,
         date: selectedDate,
@@ -211,22 +349,58 @@ export function BookingWidgetCard({
   };
 
   const canContinue =
-    currentStep === 1
+    currentStep.key === "service"
       ? Boolean(selectedServiceId)
-      : currentStep === 2
+      : currentStep.key === "datetime"
       ? Boolean(selectedDate && selectedTime)
       : true;
+
+  const professionalSummaryLabel = selectedProfessional
+    ? selectedProfessional.name
+    : "Qualquer Profissional (Primeiro disponível)";
+
+  const confirmationWhatsAppHref = useMemo(() => {
+    if (!businessPhone || !confirmedAppointment) return null;
+    const digits = businessPhone.replace(/\D/g, "");
+    const cleanPhone = digits.startsWith("55") ? digits : `55${digits}`;
+    const lines = [
+      `Olá! Gostaria de confirmar meu agendamento em *${tenantName}*:`,
+      `• Serviço: ${confirmedAppointment.service_name}`,
+      ...(showProfessionalStep
+        ? [`• Profissional: ${professionalSummaryLabel}`]
+        : []),
+      `• Data e Hora: ${formatBrDate(selectedDate)} às ${selectedTime}`,
+      `• Cliente: ${customerName} (${customerPhone})`,
+      ...(notes.trim() ? [`• Observações: ${notes.trim()}`] : []),
+    ];
+    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+      lines.join("\n")
+    )}`;
+  }, [
+    businessPhone,
+    confirmedAppointment,
+    tenantName,
+    showProfessionalStep,
+    professionalSummaryLabel,
+    selectedDate,
+    selectedTime,
+    customerName,
+    customerPhone,
+    notes,
+  ]);
 
   return (
     <div
       className={`relative z-10 font-sans not-italic ${currentTheme.roundedClass} border ${
-        isDark ? "border-slate-700/80 bg-slate-900/90" : `${currentTheme.borderClass} ${currentTheme.bgCard}`
+        isDark
+          ? "border-slate-700/80 bg-slate-900/90"
+          : `${currentTheme.borderClass} ${currentTheme.bgCard}`
       } p-6 sm:p-7 shadow-lg space-y-5 flex flex-col justify-between h-full`}
     >
       {/* Header do Widget */}
       <div>
         <div
-          className={`flex items-center justify-between border-b ${
+          className={`flex items-center justify-between gap-2 border-b ${
             isDark ? "border-slate-700/70" : currentTheme.borderClass
           } pb-4`}
         >
@@ -237,7 +411,9 @@ export function BookingWidgetCard({
               }`}
             >
               <CalendarIcon
-                className={`h-4 w-4 ${isDark ? "text-amber-400" : "text-teal-600"}`}
+                className={`h-4 w-4 ${
+                  isDark ? "text-amber-400" : "text-teal-600"
+                }`}
               />
               <span>Faça seu Agendamento</span>
             </h3>
@@ -246,41 +422,44 @@ export function BookingWidgetCard({
                 isDark ? "text-slate-300" : currentTheme.textMuted
               }`}
             >
-              Reserve seu horário em 3 etapas simples.
+              Reserve seu horário em {totalSteps} etapas simples.
             </p>
           </div>
 
           <span
-            className={`font-sans not-italic text-xs font-semibold px-3 py-1 rounded-full ${
+            className={`font-sans not-italic text-xs font-semibold px-3 py-1 rounded-full shrink-0 ${
               isDark
                 ? "bg-amber-500/15 text-amber-300 border border-amber-400/30"
                 : `${currentTheme.badgeBg} ${currentTheme.badgeText}`
             }`}
           >
-            Passo {currentStep} de 3
+            Passo {currentStep.number} de {totalSteps}
           </span>
         </div>
 
-        {/* 3 Progress Steps Bar */}
-        <div className="grid grid-cols-3 gap-2 pt-4">
-          {[
-            { step: 1, label: "1. Serviço" },
-            { step: 2, label: "2. Data & Hora" },
-            { step: 3, label: "3. Seus Dados" },
-          ].map((item) => {
-            const isCompleted = currentStep > item.step;
-            const isCurrent = currentStep === item.step;
+        {/* Barra de Abas (3 ou 4 Passos) */}
+        <div
+          className={`grid gap-2 pt-4 ${
+            showProfessionalStep
+              ? "grid-cols-2 sm:grid-cols-4"
+              : "grid-cols-3"
+          }`}
+        >
+          {steps.map((item, idx) => {
+            const isCompleted = currentStepIndex > idx;
+            const isCurrent = currentStepIndex === idx;
+            const isClickable = idx < currentStepIndex;
             return (
               <button
-                key={item.step}
+                key={item.key}
                 type="button"
                 onClick={() => {
-                  if (item.step < currentStep) {
+                  if (isClickable) {
                     setSubmitError(null);
-                    setCurrentStep(item.step as 1 | 2 | 3);
+                    setCurrentStepIndex(idx);
                   }
                 }}
-                className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs transition text-center ${
+                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-full text-xs transition text-center ${
                   isDark
                     ? isCurrent
                       ? "bg-amber-500 text-slate-950 font-semibold shadow-sm cursor-default"
@@ -296,12 +475,12 @@ export function BookingWidgetCard({
               >
                 {isCompleted && (
                   <Check
-                    className={`h-3.5 w-3.5 stroke-[3] ${
+                    className={`h-3.5 w-3.5 stroke-[3] shrink-0 ${
                       isDark ? "text-amber-400" : "text-emerald-600"
                     }`}
                   />
                 )}
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
@@ -334,18 +513,16 @@ export function BookingWidgetCard({
                 isDark ? "text-slate-300" : "text-slate-600"
               }`}
             >
-              {confirmedAppointment.service_name} • {selectedDate} às{" "}
-              {selectedTime}
+              {confirmedAppointment.service_name}
+              {showProfessionalStep && selectedProfessional
+                ? ` • ${selectedProfessional.name}`
+                : ""}{" "}
+              • {formatBrDate(selectedDate)} às {selectedTime}
             </p>
           </div>
-          {businessPhone && (
+          {confirmationWhatsAppHref && (
             <a
-              href={`https://wa.me/55${businessPhone.replace(
-                /\D/g,
-                ""
-              )}?text=${encodeURIComponent(
-                `Olá! Gostaria de confirmar meu agendamento de ${confirmedAppointment.service_name} para ${selectedDate} às ${selectedTime}. Cliente: ${customerName} (${customerPhone})`
-              )}`}
+              href={confirmationWhatsAppHref}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-lg font-semibold text-white bg-[#25D366] hover:bg-[#1EBE5D] transition-all text-xs shadow-xs"
@@ -357,7 +534,7 @@ export function BookingWidgetCard({
             type="button"
             onClick={() => {
               setConfirmedAppointment(null);
-              setCurrentStep(1);
+              setCurrentStepIndex(0);
             }}
             className={`w-full rounded-lg border py-2.5 text-xs font-semibold transition cursor-pointer ${
               isDark
@@ -390,16 +567,30 @@ export function BookingWidgetCard({
             </div>
           )}
 
-          {/* STEP 1: Seleção de Serviço */}
-          {currentStep === 1 && (
+          {/* STEP: 1. Serviço */}
+          {currentStep.key === "service" && (
             <div className="space-y-3">
-              <p
-                className={`font-sans not-italic text-xs font-semibold uppercase tracking-wider ${
-                  isDark ? "text-slate-300" : "text-slate-700"
-                }`}
-              >
-                1. Escolha o Serviço
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p
+                  className={`font-sans not-italic text-xs font-semibold uppercase tracking-wider ${
+                    isDark ? "text-slate-300" : "text-slate-700"
+                  }`}
+                >
+                  1. Escolha o Serviço
+                </p>
+                {showProfessionalStep && selectedProfessional && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      isDark
+                        ? "bg-amber-500/15 text-amber-300 border border-amber-400/30"
+                        : "bg-teal-50 text-teal-800 border border-teal-200"
+                    }`}
+                  >
+                    <User className="h-3 w-3" />
+                    <span>Profissional: {selectedProfessional.name}</span>
+                  </span>
+                )}
+              </div>
 
               <div className="space-y-2.5 max-h-72 overflow-y-auto p-1">
                 {services.map((service) => {
@@ -421,6 +612,7 @@ export function BookingWidgetCard({
                       aria-pressed={isSelected}
                       onClick={() => {
                         setSelectedServiceId(service.id);
+                        setHasExplicitServiceChoice(true);
                         setSubmitError(null);
                       }}
                       className={`w-full flex items-center justify-between gap-3 rounded-xl p-3.5 text-left transition cursor-pointer select-none ${cardStateClasses}`}
@@ -502,9 +694,190 @@ export function BookingWidgetCard({
             </div>
           )}
 
-          {/* STEP 2: Seleção de Data e Hora */}
-          {currentStep === 2 && (
+          {/* STEP: 2. Profissional (apenas quando há equipe cadastrada) */}
+          {currentStep.key === "professional" && showProfessionalStep && (
             <div className="space-y-3">
+              <p
+                className={`font-sans not-italic text-xs font-semibold uppercase tracking-wider ${
+                  isDark ? "text-slate-300" : "text-slate-700"
+                }`}
+              >
+                2. Escolha o Profissional
+              </p>
+
+              <div className="space-y-2.5 max-h-72 overflow-y-auto p-1">
+                {/* Opção Qualquer Profissional */}
+                {(() => {
+                  const isSelected = selectedProfessionalId === null;
+                  const cardStateClasses = isDark
+                    ? isSelected
+                      ? "bg-amber-500/20 border-2 border-amber-400 ring-2 ring-amber-400/50 text-white shadow-lg shadow-amber-500/10"
+                      : "bg-slate-800/80 border border-slate-600/70 hover:bg-slate-700/80 hover:border-amber-400/50 text-white"
+                    : isSelected
+                    ? "bg-amber-50 border-2 border-amber-500 ring-2 ring-amber-400/40 text-slate-900 shadow-sm"
+                    : "bg-white border border-slate-200 hover:bg-slate-50 hover:border-amber-400/60 text-slate-900";
+
+                  return (
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setSelectedProfessionalId(null);
+                        setSelectedTime("");
+                        setSubmitError(null);
+                      }}
+                      className={`w-full flex items-center justify-between gap-3 rounded-xl p-3.5 text-left transition cursor-pointer select-none ${cardStateClasses}`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                            isDark
+                              ? "bg-slate-700 text-amber-300"
+                              : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          <Users className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p
+                            className={`text-sm font-semibold ${
+                              isDark
+                                ? isSelected
+                                  ? "text-amber-200"
+                                  : "text-white"
+                                : "text-slate-900"
+                            }`}
+                          >
+                            Qualquer Profissional
+                          </p>
+                          <p
+                            className={`text-xs ${
+                              isDark ? "text-slate-300" : "text-slate-500"
+                            }`}
+                          >
+                            Primeiro disponível no horário escolhido
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition ${
+                          isSelected
+                            ? "bg-amber-400 text-slate-950 border-2 border-amber-300"
+                            : isDark
+                            ? "border border-slate-500 bg-slate-900/60 text-transparent"
+                            : "border border-slate-300 bg-white text-transparent"
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      </span>
+                    </button>
+                  );
+                })()}
+
+                {/* Profissionais da Equipe */}
+                {activeProfessionals.map((prof) => {
+                  const isSelected = selectedProfessionalId === prof.id;
+                  const role = prof.role_title || prof.specialty || "Profissional";
+                  const initials = prof.name
+                    .split(" ")
+                    .map((n) => n[0])
+                    .slice(0, 2)
+                    .join("")
+                    .toUpperCase();
+
+                  const cardStateClasses = isDark
+                    ? isSelected
+                      ? "bg-amber-500/20 border-2 border-amber-400 ring-2 ring-amber-400/50 text-white shadow-lg shadow-amber-500/10"
+                      : "bg-slate-800/80 border border-slate-600/70 hover:bg-slate-700/80 hover:border-amber-400/50 text-white"
+                    : isSelected
+                    ? "bg-amber-50 border-2 border-amber-500 ring-2 ring-amber-400/40 text-slate-900 shadow-sm"
+                    : "bg-white border border-slate-200 hover:bg-slate-50 hover:border-amber-400/60 text-slate-900";
+
+                  return (
+                    <button
+                      key={prof.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setSelectedProfessionalId(prof.id);
+                        setSelectedTime("");
+                        setSubmitError(null);
+                      }}
+                      className={`w-full flex items-center justify-between gap-3 rounded-xl p-3.5 text-left transition cursor-pointer select-none ${cardStateClasses}`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`h-10 w-10 shrink-0 rounded-full overflow-hidden flex items-center justify-center font-bold text-xs ${
+                            isDark
+                              ? "bg-slate-700 text-white border border-slate-600"
+                              : "bg-slate-100 text-slate-800 border border-slate-200"
+                          }`}
+                        >
+                          {prof.avatar_url ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={prof.avatar_url}
+                              alt={prof.name}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <span>{initials || <User className="h-4 w-4" />}</span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p
+                              className={`text-sm font-semibold truncate ${
+                                isDark
+                                  ? isSelected
+                                    ? "text-amber-200"
+                                    : "text-white"
+                                  : "text-slate-900"
+                              }`}
+                            >
+                              {prof.name}
+                            </p>
+                            {isSelected && (
+                              <span className="inline-flex items-center rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-950">
+                                Selecionado
+                              </span>
+                            )}
+                          </div>
+                          <p
+                            className={`text-xs truncate ${
+                              isDark ? "text-slate-300" : "text-slate-500"
+                            }`}
+                          >
+                            {role}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition ${
+                          isSelected
+                            ? "bg-amber-400 text-slate-950 border-2 border-amber-300"
+                            : isDark
+                            ? "border border-slate-500 bg-slate-900/60 text-transparent"
+                            : "border border-slate-300 bg-white text-transparent"
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP: Data & Hora */}
+          {currentStep.key === "datetime" && (
+            <div className="space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="booking-date-input"
@@ -512,12 +885,12 @@ export function BookingWidgetCard({
                     isDark ? "text-slate-300" : "text-slate-700"
                   }`}
                 >
-                  2. Selecione a Data e Horário
+                  {currentStep.number}. Selecione a Data e Horário
                 </label>
                 <input
                   id="booking-date-input"
                   type="date"
-                  min={getTodayStr()}
+                  min={todayStr}
                   value={selectedDate}
                   onChange={(e) => {
                     setSelectedDate(e.target.value);
@@ -529,6 +902,50 @@ export function BookingWidgetCard({
                       : "border-slate-300 bg-white text-slate-900"
                   }`}
                 />
+              </div>
+
+              {/* Seletor Horizontal de Dias (Hoje, Amanhã, etc.) */}
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {quickDays.map((day) => {
+                  const isDaySelected = selectedDate === day.iso;
+                  return (
+                    <button
+                      key={day.iso}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDate(day.iso);
+                        setSelectedTime("");
+                        setSubmitError(null);
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[74px] rounded-xl px-3 py-2 text-xs font-semibold border transition shrink-0 cursor-pointer ${
+                        isDaySelected
+                          ? isDark
+                            ? "bg-amber-500 text-slate-950 border-amber-400 shadow-sm"
+                            : "bg-slate-900 text-white border-slate-900 shadow-sm"
+                          : isDark
+                          ? "bg-slate-800/80 text-slate-200 border-slate-700 hover:bg-slate-700"
+                          : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      <span className="text-[11px] font-bold">
+                        {day.topLabel}
+                      </span>
+                      <span
+                        className={`text-[10px] ${
+                          isDaySelected
+                            ? isDark
+                              ? "text-slate-900/80"
+                              : "text-slate-200"
+                            : isDark
+                            ? "text-slate-400"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {day.dateLabel}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               {slotsError && (
@@ -588,16 +1005,38 @@ export function BookingWidgetCard({
             </div>
           )}
 
-          {/* STEP 3: Dados de Contato */}
-          {currentStep === 3 && (
+          {/* STEP: Seus Dados */}
+          {currentStep.key === "details" && (
             <div className="space-y-3">
               <p
                 className={`block text-xs font-semibold uppercase tracking-wider ${
                   isDark ? "text-slate-300" : "text-slate-700"
                 }`}
               >
-                3. Seus Dados de Contato
+                {currentStep.number}. Seus Dados de Contato
               </p>
+
+              {/* Resumo do Agendamento */}
+              <div
+                className={`rounded-xl border p-3 text-xs space-y-1 ${
+                  isDark
+                    ? "border-slate-700 bg-slate-800/70 text-slate-200"
+                    : "border-slate-200 bg-slate-50 text-slate-700"
+                }`}
+              >
+                <p>
+                  <strong>Serviço:</strong> {selectedService?.name}
+                </p>
+                {showProfessionalStep && (
+                  <p>
+                    <strong>Profissional:</strong> {professionalSummaryLabel}
+                  </p>
+                )}
+                <p>
+                  <strong>Data e Hora:</strong> {formatBrDate(selectedDate)} às{" "}
+                  {selectedTime}
+                </p>
+              </div>
 
               <div>
                 <input
@@ -618,7 +1057,7 @@ export function BookingWidgetCard({
                 <input
                   type="tel"
                   required
-                  placeholder="WhatsApp / Telefone com DDD *"
+                  placeholder="WhatsApp / Telefone *"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   className={`w-full rounded-lg border p-2.5 text-sm focus:outline-none ${
@@ -665,7 +1104,7 @@ export function BookingWidgetCard({
               isDark ? "border-slate-700/70" : "border-slate-200"
             }`}
           >
-            {currentStep > 1 && (
+            {currentStepIndex > 0 && (
               <button
                 type="button"
                 onClick={handleBack}
@@ -679,7 +1118,7 @@ export function BookingWidgetCard({
               </button>
             )}
 
-            {currentStep < 3 ? (
+            {currentStep.key !== "details" ? (
               <button
                 type="button"
                 onClick={handleNext}
@@ -706,12 +1145,12 @@ export function BookingWidgetCard({
                 {isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Confirmando...</span>
+                    <span>Concluindo...</span>
                   </>
                 ) : (
                   <>
-                    <span>Confirmar Agendamento</span>
-                    <Check className="h-4 w-4 stroke-[3]" />
+                    <span>Concluir Agendamento</span>
+                    <ArrowRight className="h-4 w-4" />
                   </>
                 )}
               </button>

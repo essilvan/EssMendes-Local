@@ -21,7 +21,6 @@ import { getTenantTheme, NICHE_THEMES } from "@/config/tenant-themes";
 import { PublicHeader } from "./PublicHeader";
 import { PublicFooter } from "./PublicFooter";
 import { MobileStickyBar } from "./MobileStickyBar";
-import { PublicBookingFlow } from "./PublicBookingFlow";
 import { PublicPageTracker } from "./PublicPageTracker";
 import { ConversionTemplateView } from "./templates/ConversionTemplateView";
 import { MinimalTemplateView } from "./templates/MinimalTemplateView";
@@ -190,7 +189,6 @@ export function PublicTenantHub({
   statusBadgeText,
   statusDetailText,
 }: PublicTenantHubProps) {
-  const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [isVehicleQuoteOpen, setIsVehicleQuoteOpen] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(
     null
@@ -198,6 +196,7 @@ export function PublicTenantHub({
   const [selectedProfessionalId, setSelectedProfessionalId] = useState<string | null>(
     null
   );
+  const [bookingTrigger, setBookingTrigger] = useState<number>(0);
 
   const activeTemplate =
     (tenant.theme_settings?.template_id as
@@ -279,17 +278,20 @@ export function PublicTenantHub({
         return;
       }
     }
-    setSelectedServiceId(
-      serviceId || (services.length > 0 ? services[0].id : null)
-    );
-    setSelectedProfessionalId(professionalId || null);
-    setIsBookingOpen(true);
-  };
+    if (serviceId) {
+      setSelectedServiceId(serviceId);
+    }
+    if (professionalId !== undefined) {
+      setSelectedProfessionalId(professionalId || null);
+    }
+    setBookingTrigger((prev) => prev + 1);
 
-  const handleCloseBooking = () => {
-    setIsBookingOpen(false);
-    setSelectedServiceId(null);
-    setSelectedProfessionalId(null);
+    const bookingEl =
+      document.getElementById("agendamento") ||
+      document.getElementById("servicos");
+    if (bookingEl) {
+      bookingEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
 
   const isPetShop = effectiveNiche === "petshop" || effectiveNiche === "pet";
@@ -599,6 +601,9 @@ export function PublicTenantHub({
             theme={currentTheme}
             heroImage={effectiveHero}
             galleryPhotos={galleryPhotos}
+            selectedServiceId={selectedServiceId}
+            selectedProfessionalId={selectedProfessionalId}
+            bookingTrigger={bookingTrigger}
             onOpenBooking={handleOpenBooking}
             onOpenVehicleQuote={() => setIsVehicleQuoteOpen(true)}
           />
@@ -649,22 +654,6 @@ export function PublicTenantHub({
         tenantId={tenant.id}
         tenantName={tenant.name}
         phoneWhatsapp={profile?.phone_whatsapp || profile?.phone}
-      />
-
-      {/* Modal / Drawer Global de Agendamento em 4 Passos */}
-      <PublicBookingFlow
-        tenantId={tenant.id}
-        tenantName={tenant.name}
-        tenantSlug={tenant.slug}
-        tenantPhone={tenant.phone || profile?.phone_whatsapp || profile?.phone}
-        businessPhone={profile?.phone_whatsapp || tenant.phone}
-        businessAddress={profile?.address || tenant.address}
-        services={services}
-        professionals={professionals}
-        selectedServiceId={selectedServiceId}
-        selectedProfessionalId={selectedProfessionalId}
-        isOpen={isBookingOpen}
-        onClose={handleCloseBooking}
       />
 
       {/* Modal de Solicitação de Orçamento por Placa (Nicho Automotivo) */}

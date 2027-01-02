@@ -35,6 +35,9 @@ export function PremiumTemplateView({
   theme,
   heroImage: customHeroImage,
   galleryPhotos: customGalleryPhotos,
+  selectedServiceId = null,
+  selectedProfessionalId = null,
+  bookingTrigger = 0,
   onOpenBooking,
   onOpenVehicleQuote,
 }: TemplateViewProps) {
@@ -127,10 +130,14 @@ export function PremiumTemplateView({
                 tenant={tenant}
                 profile={profile}
                 services={services}
+                professionals={professionals}
                 portfolioItems={portfolioItems}
                 posts={posts}
                 theme={theme}
                 brandColor={brandColor}
+                selectedServiceId={selectedServiceId}
+                selectedProfessionalId={selectedProfessionalId}
+                bookingTrigger={bookingTrigger}
                 onOpenBookingModal={onOpenBooking}
               />
             )}

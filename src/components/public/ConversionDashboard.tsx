@@ -1,7 +1,13 @@
 "use client";
 
 import React from "react";
-import type { Service, PortfolioItem, TenantProfile, TenantPost } from "@/types";
+import type {
+  Service,
+  PortfolioItem,
+  TenantProfile,
+  TenantPost,
+  TenantProfessional,
+} from "@/types";
 import { BeforeAfterShowcase } from "./BeforeAfterShowcase";
 import { BookingWidgetCard } from "./BookingWidgetCard";
 import { sanitizePhoneNumber } from "@/utils/phone";
@@ -37,6 +43,7 @@ interface ConversionDashboardProps {
   };
   profile: TenantProfile | null;
   services: Service[];
+  professionals?: TenantProfessional[];
   portfolioItems: PortfolioItem[];
   posts?: TenantPost[];
   activeCoupon?: {
@@ -47,18 +54,25 @@ interface ConversionDashboardProps {
   } | null;
   theme?: NicheThemeConfig;
   brandColor?: string;
-  onOpenBookingModal: (serviceId?: string) => void;
+  selectedServiceId?: string | null;
+  selectedProfessionalId?: string | null;
+  bookingTrigger?: number;
+  onOpenBookingModal: (serviceId?: string, professionalId?: string) => void;
 }
 
 export function ConversionDashboard({
   tenant,
   profile,
   services,
+  professionals = [],
   portfolioItems,
   posts = [],
   activeCoupon,
   theme,
   brandColor,
+  selectedServiceId = null,
+  selectedProfessionalId = null,
+  bookingTrigger = 0,
   onOpenBookingModal,
 }: ConversionDashboardProps) {
   const [copiedCoupon, setCopiedCoupon] = React.useState(false);
@@ -302,7 +316,7 @@ export function ConversionDashboard({
       )}
 
       {/* =========================================================================
-          BLOCO 2: Widget de Agendamento em 3 Passos (Seção Própria Centralizada)
+          BLOCO 2: Widget de Agendamento Unificado (3 ou 4 Passos)
          ========================================================================= */}
       {showBookingWidget && (
         <section
@@ -321,10 +335,12 @@ export function ConversionDashboard({
               id="agendamento-heading"
               className={`font-sans not-italic text-2xl sm:text-3xl font-extrabold tracking-tight ${currentTheme.textPrimary}`}
             >
-              Agende Online em 3 Passos
+              Agende Online
             </h2>
             <p className={`font-sans not-italic text-sm ${currentTheme.textMuted}`}>
-              Escolha o serviço, o melhor dia e horário e confirme direto pelo WhatsApp.
+              {professionals.some((p) => p.is_active !== false)
+                ? "Escolha o serviço, o profissional de sua preferência, o melhor dia e horário e confirme direto pelo WhatsApp."
+                : "Escolha o serviço, o melhor dia e horário e confirme direto pelo WhatsApp."}
             </p>
           </div>
 
@@ -332,8 +348,12 @@ export function ConversionDashboard({
             tenantId={tenant.id}
             tenantName={tenant.name}
             services={services}
+            professionals={professionals}
             businessPhone={profile?.phone_whatsapp}
             theme={currentTheme}
+            preselectedServiceId={selectedServiceId}
+            preselectedProfessionalId={selectedProfessionalId}
+            preselectionTrigger={bookingTrigger}
             onSuccessOpenModal={() => {}}
           />
         </section>
