@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { PLAN_TIER_LIST, SETUP_FEE_NOTE } from "@/utils/plan-tiers";
 import { PlanContractButton } from "@/components/public/PlanContractButton";
+import { AccessPanelButton } from "@/components/public/AccessPanelButton";
 
 export const dynamic = "force-dynamic";
 
@@ -249,13 +250,7 @@ export default async function HomePage() {
 
           <div className="flex items-center gap-2.5">
             {loggedUser ? (
-              <Link
-                href="/admin/dashboard"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#1A73E8] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#1557B0] transition"
-              >
-                <span>Acessar Painel</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <AccessPanelButton />
             ) : (
               <>
                 <Link
