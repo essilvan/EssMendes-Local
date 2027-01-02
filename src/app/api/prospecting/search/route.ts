@@ -90,7 +90,7 @@ async function searchPlacesNewApi(
       "Content-Type": "application/json",
       "X-Goog-Api-Key": apiKey,
       "X-Goog-FieldMask":
-        "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.rating,places.userRatingCount,places.websiteUri,places.addressComponents,places.photos,places.types,places.primaryTypeDisplayName",
+        "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.rating,places.userRatingCount,places.websiteUri,places.addressComponents,places.types,places.primaryTypeDisplayName",
     },
     body: JSON.stringify({
       textQuery: finalQuery,
@@ -124,17 +124,9 @@ async function searchPlacesNewApi(
       const address = p.formattedAddress
         ? String(p.formattedAddress).trim()
         : null;
-      const photoUrls: string[] = (Array.isArray(p.photos) ? p.photos : [])
-        .slice(0, 6)
-        .map((ph: any) =>
-          ph?.name
-            ? `https://places.googleapis.com/v1/${String(ph.name).trim()}/media?maxWidthPx=1000&key=${encodeURIComponent(
-                apiKey
-              )}`
-            : null
-        )
-        .filter(Boolean) as string[];
-      const photoUrl = photoUrls[0] || null;
+      // Zero consumo do SKU Places Photo na listagem de prospecção
+      const photoUrls: string[] = [];
+      const photoUrl = null;
       const placeTypes: string[] = Array.isArray(p.types)
         ? p.types.filter((t: any) => typeof t === "string")
         : [];
@@ -204,7 +196,7 @@ async function searchPlacesLegacyApi(
       if (!r?.place_id) return null;
       const detailsUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(
         r.place_id
-      )}&fields=place_id,name,formatted_address,formatted_phone_number,international_phone_number,rating,user_ratings_total,website,url,address_components,photos,types&language=pt-BR&key=${encodeURIComponent(
+      )}&fields=place_id,name,formatted_address,formatted_phone_number,international_phone_number,rating,user_ratings_total,website,url,address_components,types&language=pt-BR&key=${encodeURIComponent(
         apiKey
       )}`;
       try {
@@ -218,17 +210,9 @@ async function searchPlacesLegacyApi(
         if (!phone) return null;
         const businessName = String(p.name || r.name || "").trim();
         const address = p.formatted_address || r.formatted_address || null;
-        const photoUrls: string[] = (Array.isArray(p.photos) ? p.photos : [])
-          .slice(0, 6)
-          .map((ph: any) =>
-            ph?.photo_reference
-              ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=1000&photo_reference=${encodeURIComponent(
-                  ph.photo_reference
-                )}&key=${encodeURIComponent(apiKey)}`
-              : null
-          )
-          .filter(Boolean) as string[];
-        const photoUrl = photoUrls[0] || null;
+        // Zero consumo do SKU Places Photo na listagem de prospecção
+        const photoUrls: string[] = [];
+        const photoUrl = null;
         const placeTypes: string[] = Array.isArray(p.types)
           ? p.types.filter((t: any) => typeof t === "string")
           : [];

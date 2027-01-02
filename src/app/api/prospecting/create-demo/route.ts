@@ -7,6 +7,10 @@ import {
 } from "@/utils/prospecting-niche";
 import { getNicheFallbackGallery } from "@/utils/establishment-photos";
 import { getTenantPublicUrl } from "@/utils/tenant-url";
+import {
+  downloadAndPersistGoogleImage,
+  isGooglePhotoUrl,
+} from "@/services/tenant-storage.service";
 
 function slugifyName(name: string): string {
   return name
@@ -20,46 +24,53 @@ function slugifyName(name: string): string {
 
 async function fetchGooglePlaceDetails(
   placeId: string,
-  apiKey: string
+  apiKey: string,
+  includeCoverPhoto: boolean
 ): Promise<{
-  photos: string[];
+  photoMediaUrls: string[];
   types: string[];
   primaryType: string | null;
   openingHours: string[] | null;
 }> {
   if (!placeId || !apiKey) {
-    return { photos: [], types: [], primaryType: null, openingHours: null };
+    return { photoMediaUrls: [], types: [], primaryType: null, openingHours: null };
   }
 
   try {
+    const fieldMask = includeCoverPhoto
+      ? "photos,types,primaryTypeDisplayName,regularOpeningHours.weekdayDescriptions"
+      : "types,primaryTypeDisplayName,regularOpeningHours.weekdayDescriptions";
+
     const res = await fetch(
       `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`,
       {
         headers: {
           "X-Goog-Api-Key": apiKey,
-          "X-Goog-FieldMask":
-            "photos,types,primaryTypeDisplayName,regularOpeningHours.weekdayDescriptions",
+          "X-Goog-FieldMask": fieldMask,
         },
       }
     );
     if (!res.ok) {
-      return { photos: [], types: [], primaryType: null, openingHours: null };
+      return { photoMediaUrls: [], types: [], primaryType: null, openingHours: null };
     }
     const data = await res.json().catch(() => null);
     if (!data) {
-      return { photos: [], types: [], primaryType: null, openingHours: null };
+      return { photoMediaUrls: [], types: [], primaryType: null, openingHours: null };
     }
 
-    const photos: string[] = (Array.isArray(data.photos) ? data.photos : [])
-      .slice(0, 6)
-      .map((ph: any) =>
-        ph?.name
-          ? `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=1000&key=${encodeURIComponent(
-              apiKey
-            )}`
-          : null
-      )
-      .filter(Boolean) as string[];
+    // Na prévia gratuita, baixa no máximo 1 foto de capa (maxWidthPx=800) para espelhar no Supabase Storage
+    const photoMediaUrls: string[] = includeCoverPhoto
+      ? ((Array.isArray(data.photos) ? data.photos : [])
+          .slice(0, 1)
+          .map((ph: any) =>
+            ph?.name
+              ? `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=800&key=${encodeURIComponent(
+                  apiKey
+                )}`
+              : null
+          )
+          .filter(Boolean) as string[])
+      : [];
 
     const types: string[] = Array.isArray(data.types)
       ? data.types.filter((t: any) => typeof t === "string")
@@ -73,9 +84,9 @@ async function fetchGooglePlaceDetails(
       ? data.regularOpeningHours.weekdayDescriptions
       : null;
 
-    return { photos, types, primaryType, openingHours };
+    return { photoMediaUrls, types, primaryType, openingHours };
   } catch {
-    return { photos: [], types: [], primaryType: null, openingHours: null };
+    return { photoMediaUrls: [], types: [], primaryType: null, openingHours: null };
   }
 }
 
@@ -128,21 +139,76 @@ export async function POST(request: Request) {
     }
 
     const apiKey = process.env.GOOGLE_PLACES_API_KEY?.trim() || "";
-    const initialLeadPhotos: string[] = Array.isArray(lead.photo_urls)
-      ? lead.photo_urls.filter((u: any) => typeof u === "string" && u.trim())
-      : lead.photo_url
-      ? [String(lead.photo_url)]
-      : [];
-    let placePhotos: string[] = initialLeadPhotos;
+
+    // Verifica antecipadamente se o tenant demo já existe e já possui fotos salvas no Supabase Storage
+    let existingTenantId: string | null = null;
+    let existingSlug = lead.demo_slug || "";
+    let existingStoredPhotos: string[] = [];
+
+    if (existingSlug) {
+      const { data: existingTenant } = await supabase
+        .from("tenants")
+        .select("id, slug, cover_image_url")
+        .eq("slug", existingSlug)
+        .maybeSingle();
+
+      if (existingTenant) {
+        existingTenantId = existingTenant.id;
+        existingSlug = existingTenant.slug;
+
+        const { data: existingProfile } = await supabase
+          .from("tenant_profiles")
+          .select("place_photos")
+          .eq("tenant_id", existingTenant.id)
+          .maybeSingle();
+
+        const rawExisting: string[] = [
+          ...(Array.isArray(existingProfile?.place_photos)
+            ? existingProfile.place_photos
+            : []),
+          ...(existingTenant.cover_image_url ? [existingTenant.cover_image_url] : []),
+        ].filter(
+          (u): u is string =>
+            typeof u === "string" &&
+            u.startsWith("http") &&
+            !isGooglePhotoUrl(u) &&
+            u.includes("supabase.co")
+        );
+
+        existingStoredPhotos = Array.from(new Set(rawExisting));
+      }
+    }
+
+    // Reutiliza fotos já salvas no Supabase Storage (nunca persiste URL direta da Google Places API)
+    const nonGoogleLeadPhotos: string[] = (
+      Array.isArray(lead.photo_urls)
+        ? lead.photo_urls
+        : lead.photo_url
+        ? [String(lead.photo_url)]
+        : []
+    ).filter(
+      (u: any): u is string =>
+        typeof u === "string" && u.startsWith("http") && !isGooglePhotoUrl(u)
+    );
+
+    let placePhotos: string[] =
+      existingStoredPhotos.length > 0 ? existingStoredPhotos : nonGoogleLeadPhotos;
     let placeTypes: string[] = Array.isArray(lead.place_types)
       ? lead.place_types
       : [];
     let primaryType: string | null = lead.primary_type || null;
     let openingHours: string[] | null = null;
 
+    const shouldDownloadCoverPhoto = placePhotos.length === 0;
+    let googlePhotoMediaUrls: string[] = [];
+
     if (lead.place_id && apiKey) {
-      const fetched = await fetchGooglePlaceDetails(lead.place_id, apiKey);
-      if (fetched.photos.length > 0) placePhotos = fetched.photos;
+      const fetched = await fetchGooglePlaceDetails(
+        lead.place_id,
+        apiKey,
+        shouldDownloadCoverPhoto
+      );
+      googlePhotoMediaUrls = fetched.photoMediaUrls;
       if (fetched.types.length > 0) placeTypes = fetched.types;
       if (fetched.primaryType) primaryType = fetched.primaryType;
       if (fetched.openingHours) openingHours = fetched.openingHours;
@@ -161,9 +227,29 @@ export async function POST(request: Request) {
       cityLabel
     );
 
-    // Garante pelo menos 3 fotos (até 6) para o mosaico visual do Hero nunca ficar incompleto
+    // Baixa no máximo 1 foto de capa do Google UMA única vez e faz upload para o Supabase Storage
+    if (shouldDownloadCoverPhoto && googlePhotoMediaUrls.length > 0) {
+      const storageFolder =
+        existingTenantId ||
+        existingSlug ||
+        `demo-${slugifyName(lead.business_name || lead.place_id || "vitrine")}`;
+
+      const persisted = await downloadAndPersistGoogleImage({
+        url: googlePhotoMediaUrls[0],
+        tenantId: storageFolder,
+        photoType: "cover",
+        niche: nicheConfig.tenantNiche,
+        category: primaryType,
+      });
+
+      if (persisted.success && persisted.newUrl && !isGooglePhotoUrl(persisted.newUrl)) {
+        placePhotos = [persisted.newUrl];
+      }
+    }
+
+    // Garante pelo menos 3 fotos (usando galeria local de fallback do nicho, sem URLs do Google)
     const nicheFallbackGallery = getNicheFallbackGallery(nicheKey, primaryType);
-    const galleryPhotos: string[] = [...placePhotos.slice(0, 6)];
+    const galleryPhotos: string[] = [...placePhotos.slice(0, 4)];
     if (galleryPhotos.length < 3) {
       for (const fallbackUrl of nicheFallbackGallery) {
         if (galleryPhotos.length >= 4) break;
@@ -176,22 +262,8 @@ export async function POST(request: Request) {
     const effectiveHours =
       openingHours || (nicheConfig.key === "towing" ? HOURS_24H : null);
 
-    // Verifica se já existe um tenant para esse demo_slug (permite regerar/atualizar prévia existente!)
-    let tenantId: string | null = null;
-    let finalSlug = lead.demo_slug || "";
-
-    if (finalSlug) {
-      const { data: existingTenant } = await supabase
-        .from("tenants")
-        .select("id, slug")
-        .eq("slug", finalSlug)
-        .maybeSingle();
-
-      if (existingTenant) {
-        tenantId = existingTenant.id;
-        finalSlug = existingTenant.slug;
-      }
-    }
+    let tenantId: string | null = existingTenantId;
+    let finalSlug = existingSlug;
 
     const tenantPayload: Record<string, any> = {
       name: lead.business_name,

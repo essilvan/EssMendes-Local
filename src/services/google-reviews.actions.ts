@@ -229,10 +229,10 @@ export async function syncGoogleReviews(
       };
     }
 
-    // 6. Consulta de Detalhes Oficiais (Place Details)
+    // 6. Consulta de Detalhes Oficiais (Place Details — sem SKU de fotos para evitar custos recorrentes)
     const detailsUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(
       targetPlaceId
-    )}&fields=name,rating,user_ratings_total,reviews,photos,url&language=pt-BR&key=${apiKey}`;
+    )}&fields=name,rating,user_ratings_total,reviews,url&language=pt-BR&key=${apiKey}`;
 
     const res = await fetch(detailsUrl, {
       method: "GET",
@@ -267,18 +267,6 @@ export async function syncGoogleReviews(
     const userRatingsTotal = Number(placeResult.user_ratings_total) || 0;
     const rawReviews = Array.isArray(placeResult.reviews) ? placeResult.reviews : [];
 
-    // Extração das Fotos Oficiais em Alta Resolução
-    const photoUrls: string[] = Array.isArray(placeResult.photos)
-      ? placeResult.photos
-          .slice(0, 10)
-          .map((p: any) =>
-            p.photo_reference
-              ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=1200&photo_reference=${p.photo_reference}&key=${apiKey}`
-              : null
-          )
-          .filter((u: string | null): u is string => Boolean(u))
-      : [];
-
     // 7. Atualizar na tabela tenants (incluindo a coluna google_place_id)
     await supabase
       .from("tenants")
@@ -289,7 +277,7 @@ export async function syncGoogleReviews(
       })
       .eq("id", tenantId);
 
-    // 8. Atualizar na tabela tenant_profiles
+    // 8. Atualizar na tabela tenant_profiles (preservando fotos já salvas no Supabase Storage)
     const profileUpdates: Record<string, any> = {
       google_place_id: targetPlaceId,
       google_rating: rating,
@@ -298,9 +286,6 @@ export async function syncGoogleReviews(
       review_count: userRatingsTotal,
     };
 
-    if (photoUrls.length > 0) {
-      profileUpdates.place_photos = photoUrls;
-    }
     if (resolvedUrl && resolvedUrl.startsWith("http")) {
       profileUpdates.google_maps_url = resolvedUrl;
     } else if (placeResult.url) {
@@ -410,7 +395,7 @@ export async function syncGoogleReviews(
         rating,
         userRatingsTotal,
         placeName: placeResult.name,
-        placePhotos: photoUrls,
+        placePhotos: [],
         reviews: allCurrentReviews,
       },
     };

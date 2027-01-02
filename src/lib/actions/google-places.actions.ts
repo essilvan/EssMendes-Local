@@ -524,15 +524,38 @@ export async function syncGooglePlaceData(
             longitude = place.location.longitude;
           }
 
-          // 2.4 Extração de até 10 Fotos Oficiais em Alta Resolução e Persistência Multi-Tenant no Supabase Storage
-          if (place.photos && Array.isArray(place.photos)) {
-            const maxPhotos = place.photos.slice(0, 10);
+          // 2.4 Reutiliza fotos já salvas no Supabase Storage; só baixa do Google (máx. 4 fotos) se ainda não houver fotos próprias
+          const photoCheckClient = createAdminClient();
+          const { data: existingProfileForPhotos } = await photoCheckClient
+            .from("tenant_profiles")
+            .select("place_photos")
+            .eq("tenant_id", tenantId)
+            .maybeSingle();
+
+          const { downloadAndPersistGoogleImage, isGooglePhotoUrl } = await import(
+            "@/services/tenant-storage.service"
+          );
+
+          const existingStoredPhotos: string[] = Array.isArray(
+            existingProfileForPhotos?.place_photos
+          )
+            ? existingProfileForPhotos.place_photos.filter(
+                (u: any): u is string =>
+                  typeof u === "string" &&
+                  u.startsWith("http") &&
+                  !isGooglePhotoUrl(u)
+              )
+            : [];
+
+          if (existingStoredPhotos.length > 0) {
+            placePhotos.push(...existingStoredPhotos);
+          } else if (place.photos && Array.isArray(place.photos)) {
+            const maxPhotos = place.photos.slice(0, 4);
             for (let i = 0; i < maxPhotos.length; i++) {
               const photo = maxPhotos[i];
               if (photo.name) {
-                const photoMediaUrl = `https://places.googleapis.com/v1/${photo.name}/media?maxHeightPx=1000&maxWidthPx=1600&key=${apiKey}`;
+                const photoMediaUrl = `https://places.googleapis.com/v1/${photo.name}/media?maxWidthPx=1000&key=${apiKey}`;
                 try {
-                  const { downloadAndPersistGoogleImage } = await import("@/services/tenant-storage.service");
                   const persisted = await downloadAndPersistGoogleImage({
                     url: photoMediaUrl,
                     tenantId,
@@ -540,9 +563,15 @@ export async function syncGooglePlaceData(
                     niche: businessCategory,
                     category: businessCategory,
                   });
-                  placePhotos.push(persisted.newUrl);
+                  if (
+                    persisted.success &&
+                    persisted.newUrl &&
+                    !isGooglePhotoUrl(persisted.newUrl)
+                  ) {
+                    placePhotos.push(persisted.newUrl);
+                  }
                 } catch {
-                  placePhotos.push(photoMediaUrl);
+                  // Nunca salva URL direta da Google Places API no banco
                 }
               }
             }

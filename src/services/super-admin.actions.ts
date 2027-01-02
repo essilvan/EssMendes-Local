@@ -532,11 +532,12 @@ export async function createTenantAction(
               longitude = placeDetailsData.location.longitude;
             }
             if (Array.isArray(placeDetailsData.photos)) {
+              // Limita a no máximo 4 fotos principais para espelhar uma única vez no Supabase Storage
               placePhotos = placeDetailsData.photos
-                .slice(0, 8)
+                .slice(0, 4)
                 .map(
                   (ph: any) =>
-                    `https://places.googleapis.com/v1/${ph.name}/media?maxHeightPx=800&maxWidthPx=1200&key=${apiKey}`
+                    `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=1000&key=${apiKey}`
                 );
             }
             if (Array.isArray(placeDetailsData.reviews)) {
@@ -629,8 +630,42 @@ export async function createTenantAction(
 
     const tenantId = newTenant.id;
 
-    // 4. Criação do Profile em tenant_profiles
-    const logoUrl = placePhotos.length > 0 ? placePhotos[0] : null;
+    // 3.5 Espelha as fotos baixadas do Google UMA única vez para o Supabase Storage (nunca salva URL direta da Google Places API)
+    const persistedPhotos: string[] = [];
+    if (placePhotos.length > 0) {
+      const { downloadAndPersistGoogleImage, isGooglePhotoUrl } = await import(
+        "@/services/tenant-storage.service"
+      );
+
+      for (let idx = 0; idx < placePhotos.length; idx++) {
+        const rawUrl = placePhotos[idx];
+        if (!rawUrl) continue;
+        if (!isGooglePhotoUrl(rawUrl)) {
+          persistedPhotos.push(rawUrl);
+          continue;
+        }
+        const mirrored = await downloadAndPersistGoogleImage({
+          url: rawUrl,
+          tenantId,
+          photoType: idx === 0 ? "cover" : `photo_${idx + 1}`,
+          niche: selectedNiche === "default" ? "servicos" : selectedNiche,
+          category,
+        });
+        if (mirrored.success && mirrored.newUrl && !isGooglePhotoUrl(mirrored.newUrl)) {
+          persistedPhotos.push(mirrored.newUrl);
+        }
+      }
+    }
+
+    if (persistedPhotos.length > 0) {
+      await db
+        .from("tenants")
+        .update({ cover_image_url: persistedPhotos[0] })
+        .eq("id", tenantId);
+    }
+
+    // 4. Criação do Profile em tenant_profiles apenas com URLs do Supabase Storage
+    const logoUrl = persistedPhotos.length > 0 ? persistedPhotos[0] : null;
 
     const { error: profileError } = await db.from("tenant_profiles").insert({
       tenant_id: tenantId,
@@ -649,7 +684,7 @@ export async function createTenantAction(
       google_reviews_count: reviewCount ?? 0,
       business_category: category,
       opening_hours_json: openingHours,
-      place_photos: placePhotos,
+      place_photos: persistedPhotos,
       latitude: latitude,
       longitude: longitude,
       template_id: "premium",
